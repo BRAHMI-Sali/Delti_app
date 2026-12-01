@@ -1,13 +1,13 @@
-import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'app_colors.dart';
+import'package:flutter/material.dart';
+import'package:google_fonts/google_fonts.dart';
+import'app_colors.dart';
 
 class AppTextStyle {
   AppTextStyle._();
 
   static TextStyle get brandTitle => GoogleFonts.plusJakartaSans(
-        fontSize: 26,
-        fontWeight: FontWeight.w800,
+        fontSize: 30,
+        fontWeight: FontWeight.w900,
         color: AppColors.textPrimaryColor,
         letterSpacing: -0.5,
       );
@@ -20,9 +20,9 @@ class AppTextStyle {
       );
 
   static TextStyle get sectionTitle => GoogleFonts.plusJakartaSans(
-        fontSize: 16,
+        fontSize: 18,
         fontWeight: FontWeight.w700,
-        color: AppColors.textPrimaryColor,
+        color: const Color.fromARGB(255, 35, 49, 71),
       );
 
   static TextStyle get body => GoogleFonts.plusJakartaSans(
@@ -34,7 +34,7 @@ class AppTextStyle {
   static TextStyle get subtitle => GoogleFonts.plusJakartaSans(
         fontSize: 12,
         fontWeight: FontWeight.w400,
-        color: AppColors.textScondaryColor,
+        color: const Color.fromARGB(255, 25, 35, 48),
       );
 
   static TextStyle get button => GoogleFonts.plusJakartaSans(
