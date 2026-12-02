@@ -42,4 +42,11 @@ class AppTextStyle {
         fontWeight: FontWeight.w700,
         color: AppColors.textPrimaryColor,
       );
+
+  
+  static TextStyle get qrbutton => GoogleFonts.plusJakartaSans(
+        fontSize: 14,
+        fontWeight: FontWeight.w700,
+        color: AppColors.primaryColor,
+      );    
 }

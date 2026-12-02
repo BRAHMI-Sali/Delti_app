@@ -1,6 +1,10 @@
+<<<<<<< Updated upstream
 
 
+=======
+>>>>>>> Stashed changes
 import 'package:flutter/material.dart';
+
 import '../theme/app_colors.dart';
 import'ClientProfile.dart';
 import'Alerts.dart';
@@ -43,11 +47,17 @@ class AppBottomNav extends StatelessWidget {
                 label: 'Home',
                 isSelected: currentIndex == 0,
                 onTap: () {
+<<<<<<< Updated upstream
                   onTap(0);
                   Navigator.push(
                     context,
                     MaterialPageRoute(builder: (context) => ClientProfile()),
                   );
+=======
+                  if (currentIndex == 0) return;
+                  onTap(0);
+                  Navigator.pushNamed(context, 'ClientHome');
+>>>>>>> Stashed changes
                 },
               ),
               _NavItem(
@@ -56,11 +66,17 @@ class AppBottomNav extends StatelessWidget {
                 label: 'My Tickets',
                 isSelected: currentIndex == 1,
                 onTap: () {
+<<<<<<< Updated upstream
                   onTap(1);
                   Navigator.push(
                     context,
                     MaterialPageRoute(builder: (context) => MyTicketsScreen()),
                   );
+=======
+                  if (currentIndex == 1) return;
+                  onTap(1);
+                  Navigator.pushNamed(context, 'MyTickets');
+>>>>>>> Stashed changes
                 },
               ),
               _NavItem(
@@ -69,11 +85,17 @@ class AppBottomNav extends StatelessWidget {
                 label: 'Alerts',
                 isSelected: currentIndex == 2,
                 onTap: () {
+<<<<<<< Updated upstream
                   onTap(2);
                   Navigator.push(
                     context,
                     MaterialPageRoute(builder: (context) => AlertScreen()),
                   );
+=======
+                  if (currentIndex == 2) return;
+                  onTap(2);
+                  Navigator.pushNamed(context, 'Notifications');
+>>>>>>> Stashed changes
                 },
               ),
               _NavItem(
@@ -81,12 +103,19 @@ class AppBottomNav extends StatelessWidget {
                 activeIcon: Icons.person_rounded,
                 label: 'Profile',
                 isSelected: currentIndex == 3,
+<<<<<<< Updated upstream
                 onTap: ()  {
                   onTap(2);
                   Navigator.push(
                     context,
                     MaterialPageRoute(builder: (context) => ClientProfile()),
                   );
+=======
+                onTap: () {
+                  if (currentIndex == 3) return;
+                  onTap(3);
+                  Navigator.pushNamed(context, 'Profile');
+>>>>>>> Stashed changes
                 },
               ),
             ],
