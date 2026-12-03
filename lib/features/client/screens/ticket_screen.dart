@@ -1,0 +1,517 @@
+import 'package:flutter/material.dart';
+import '../../../core/theme/app_text_style.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/service_assets.dart';
+import '../../../core/widgets/app_botnav.dart';
+import '../../../core/widgets/app_scaffold.dart';
+import '../logic/client_logic.dart';
+import '../widgets/client_widgets.dart';
+
+class TicketScreen extends StatefulWidget {
+  final Map<String, dynamic>? ticket;
+
+  const TicketScreen({super.key, this.ticket});
+
+  @override
+  State<TicketScreen> createState() => TicketScreenState();
+}
+
+class TicketScreenState extends State<TicketScreen> {
+  int _currentIndex = 1;
+  late Map<String, dynamic> _ticketData;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticketData =
+        widget.ticket ??
+        ClientLogic.activeTicket ??
+        {
+          'ticketNumber': 147,
+          'queueStatus': 'Active',
+          'estWaitMinutes': 8,
+          'aheadOfYou': 3,
+          'stillInQueue': 10,
+          'remainingPlaces': 11,
+          'notifyMe': true,
+          'serviceName': 'Main Post Office',
+          'closesAt': '17:00',
+        };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool isActive = _ticketData['queueStatus'] == 'Active';
+    final int ticketNum = _ticketData['ticketNumber'] ?? 147;
+    final int timeToWait = _ticketData['estWaitMinutes'] ?? 8;
+    final int numAhead = _ticketData['aheadOfYou'] ?? 3;
+    final int numAfterU = numAhead + 3;
+    final int rawStillInQueue = _ticketData['stillInQueue'] ?? (numAfterU + 4);
+    final int stillInQueue = rawStillInQueue < numAfterU
+        ? (numAfterU + 4)
+        : rawStillInQueue;
+    final int remainingPlaces = _ticketData['remainingPlaces'] ?? 11;
+    final bool isOn = _ticketData['notifyMe'] ?? true;
+    final String serviceName =
+        _ticketData['serviceName']?.toString() ?? 'Main Post Office';
+    final IconData categoryIcon =
+        _ticketData['categoryIcon'] as IconData? ??
+        Icons.account_balance_outlined;
+    final String imageAsset = serviceImageAsset(_ticketData);
+
+    final DateTime estimatedTime = DateTime.now().add(
+      Duration(minutes: timeToWait),
+    );
+
+    return AppScaffold(
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 12, right: 12, top: 8),
+            child: Row(
+              children: [
+                const ClientBackButton(),
+                const SizedBox(width: 8),
+                Text('My Ticket', style: AppTextStyle.brandTitle),
+                const Spacer(),
+                Container(
+                  height: 40,
+                  width: 40,
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white,
+                  ),
+                  child: IconButton(
+                    padding: EdgeInsets.zero,
+                    onPressed: () =>
+                        Navigator.pushNamed(context, 'Notifications'),
+                    icon: const Icon(
+                      Icons.notifications_none_rounded,
+                      size: 22,
+                      color: AppColors.secondaryColor,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            margin: const EdgeInsets.only(left: 12, right: 12),
+            height: 100,
+            child: Card(
+              color: Colors.white,
+              elevation: 1,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(8.0),
+                child: Row(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: Image.asset(
+                        imageAsset,
+                        width: 125,
+                        height: double.infinity,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) {
+                          return Container(
+                            width: 125,
+                            height: double.infinity,
+                            color: AppColors.decorativeColor2,
+                            child: Icon(
+                              categoryIcon,
+                              color: AppColors.secondaryColor,
+                              size: 36,
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Container(
+                      height: 45,
+                      width: 1,
+                      color: const Color.fromARGB(
+                        238,
+                        158,
+                        158,
+                        158,
+                      ).withOpacity(0.2),
+                    ),
+                    const SizedBox(width: 12),
+                    Icon(
+                      categoryIcon,
+                      color: AppColors.secondaryColor,
+                      size: 28,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            serviceName,
+                            style: AppTextStyle.button.copyWith(fontSize: 13.5),
+                            maxLines: 1,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Closes at ${_ticketData['closesAt'] ?? '17:00'}',
+                            style: AppTextStyle.body,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Container(
+            margin: const EdgeInsets.only(left: 12, right: 12),
+            height: 158,
+            child: Card(
+              color: Colors.white,
+              elevation: 1,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.only(
+                  left: 16,
+                  top: 12,
+                  right: 16,
+                  bottom: 12,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.circle,
+                          size: 11,
+                          color: isActive
+                              ? Colors.green
+                              : const Color.fromARGB(255, 245, 45, 0),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          isActive ? 'Live Queue' : 'Queue Suspended',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                            color: isActive
+                                ? Colors.green
+                                : const Color.fromARGB(255, 245, 33, 0),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Text(
+                                'Your Ticket Number',
+                                style: AppTextStyle.body,
+                              ),
+                              Text(
+                                '#$ticketNum',
+                                style: const TextStyle(
+                                  color: AppColors.textPrimaryColor,
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 48,
+                                  height: 1.15,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          height: 65,
+                          width: 1,
+                          color: Colors.grey.withOpacity(0.25),
+                        ),
+                        const SizedBox(width: 22),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Container(
+                              height: 32,
+                              width: 32,
+                              decoration: const BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: AppColors.decorativeColor1,
+                              ),
+                              child: const Icon(
+                                Icons.access_time_rounded,
+                                size: 20,
+                                color: AppColors.secondaryColor,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '$timeToWait min',
+                              style: AppTextStyle.pageTitle.copyWith(
+                                fontSize: 20,
+                              ),
+                            ),
+                            Text(
+                              "about ${estimatedTime.hour}:${estimatedTime.minute.toString().padLeft(2, '0')}",
+                              style: AppTextStyle.body.copyWith(fontSize: 12),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(width: 12),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Container(
+            margin: const EdgeInsets.only(left: 12, right: 12),
+            height: 146,
+            child: Card(
+              color: Colors.white,
+              elevation: 1,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.only(left: 12, right: 12),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(
+                          Icons.people_outline_rounded,
+                          size: 26,
+                          color: AppColors.secondaryColor,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '$numAhead ahead of you',
+                          style: AppTextStyle.sectionTitle,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          height: 26,
+                          width: 26,
+                          decoration: const BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: AppColors.primaryColor,
+                          ),
+                          child: const Center(
+                            child: Icon(
+                              Icons.check,
+                              size: 15,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                        Container(
+                          height: 2.5,
+                          width: 58,
+                          color: AppColors.primaryColor,
+                        ),
+                        Container(
+                          height: 26,
+                          width: 26,
+                          decoration: const BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: AppColors.primaryColor,
+                          ),
+                          child: const Center(
+                            child: Icon(
+                              Icons.person_outline,
+                              size: 16,
+                              color: AppColors.secondaryColor,
+                            ),
+                          ),
+                        ),
+                        Container(
+                          height: 2.5,
+                          width: 58,
+                          color: Colors.grey.withOpacity(0.25),
+                        ),
+                        Container(
+                          height: 26,
+                          width: 26,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.grey.withOpacity(0.25),
+                          ),
+                        ),
+                        Container(
+                          height: 2.5,
+                          width: 58,
+                          color: Colors.grey.withOpacity(0.25),
+                        ),
+                        Container(
+                          height: 26,
+                          width: 26,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.grey.withOpacity(0.25),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceAround,
+                      children: [
+                        Column(
+                          children: [
+                            Text('1–$numAhead', style: AppTextStyle.button),
+                            Text(
+                              'Waiting',
+                              style: AppTextStyle.body.copyWith(fontSize: 11.5),
+                            ),
+                          ],
+                        ),
+                        Column(
+                          children: [
+                            Text('Your turn', style: AppTextStyle.button),
+                            const SizedBox(height: 14),
+                          ],
+                        ),
+                        Column(
+                          children: [
+                            Text(
+                              '$numAfterU–$stillInQueue',
+                              style: AppTextStyle.button,
+                            ),
+                            Text(
+                              'Next',
+                              style: AppTextStyle.body.copyWith(fontSize: 11.5),
+                            ),
+                          ],
+                        ),
+                        Column(
+                          children: [
+                            Text(
+                              '$remainingPlaces+',
+                              style: AppTextStyle.button,
+                            ),
+                            Text(
+                              'Later',
+                              style: AppTextStyle.body.copyWith(fontSize: 11.5),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.only(left: 14, right: 14),
+            width: double.infinity,
+            height: 52,
+            child: ElevatedButton(
+              onPressed: () {
+                setState(() {
+                  ClientLogic.cancelTicket(_ticketData['id']?.toString());
+                });
+                Navigator.pop(context);
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.white.withOpacity(0.3),
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(26),
+                ),
+                side: BorderSide(
+                  color: AppColors.secondaryColor.withOpacity(0.6),
+                  width: 1.5,
+                ),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(
+                    Icons.close_rounded,
+                    color: AppColors.secondaryColor,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 8),
+                  Text('Cancel Ticket', style: AppTextStyle.sectionTitle),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.only(left: 14, right: 14),
+            width: double.infinity,
+            child: ListTile(
+              contentPadding: const EdgeInsets.only(
+                left: 16,
+                right: 16,
+                top: 2,
+                bottom: 2,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+              ),
+              tileColor: AppColors.decorativeColor2,
+              leading: const Icon(
+                Icons.lightbulb_outline_rounded,
+                color: AppColors.primaryColor,
+                size: 28,
+              ),
+              title: Text('Notify me', style: AppTextStyle.button),
+              subtitle: Text(
+                "when it's your turn!",
+                style: AppTextStyle.body.copyWith(fontSize: 12),
+              ),
+              trailing: Switch(
+                value: isOn,
+                activeThumbColor: Colors.white,
+                activeTrackColor: AppColors.primaryColor,
+                inactiveThumbColor: Colors.white,
+                inactiveTrackColor: AppColors.secondaryColor.withOpacity(0.3),
+                onChanged: (value) {
+                  setState(() {
+                    ClientLogic.toggleTicketNotification(
+                      ticket: _ticketData,
+                      isEnabled: value,
+                    );
+                  });
+                },
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+        ],
+      ),
+      bottomNavigationBar: AppBottomNav(
+        currentIndex: _currentIndex,
+        onTap: (index) => setState(() => _currentIndex = index),
+      ),
+    );
+  }
+}
