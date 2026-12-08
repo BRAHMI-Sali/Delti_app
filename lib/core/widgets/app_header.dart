@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../theme/app_colors.dart';
 import '../theme/app_text_style.dart';
 
@@ -31,10 +32,7 @@ class AppHeader extends StatelessWidget {
                 fit: BoxFit.contain,
               ),
               const SizedBox(width: 8),
-              Text(
-                'Delti',
-                style: AppTextStyle.brandTitle,
-              ),
+              Text('Delti', style: AppTextStyle.brandTitle),
             ],
           ),
 

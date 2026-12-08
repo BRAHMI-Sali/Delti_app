@@ -19,11 +19,10 @@ class AppScaffold extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppColors.scaffoldBackground,
       appBar: appBar,
-      bottomNavigationBar: bottomNavigationBar ,
+      bottomNavigationBar: bottomNavigationBar,
       body: Stack(
         fit: StackFit.expand,
         children: [
-         
           Positioned(
             top: -145,
             right: -65,
@@ -37,7 +36,6 @@ class AppScaffold extends StatelessWidget {
             ),
           ),
 
-        
           Positioned(
             top: -145,
             right: -75,

@@ -27,31 +27,70 @@ environment:
 # dependencies can be manually updated by changing the version numbers below to
 # the latest version available on pub.dev. To see which dependencies have newer
 # versions available, run `flutter pub outdated`.
+# dependencies:
+#   flutter:
+#     sdk: flutter
+
+#   # The following adds the Cupertino Icons font to your application.
+#   # Use with the CupertinoIcons class for iOS style icons.
+#   cupertino_icons: ^1.0.8
+#   google_fonts: ^9.0.0
+#   shared_preferences: ^2.5.6
+#   mobile_scanner: ^7.5.0
+#   qr_flutter: ^4.1.0
+
+# dev_dependencies:
+#   flutter_test:
+#     sdk: flutter
+
+#   # The "flutter_lints" package below contains a set of recommended lints to
+#   # encourage good coding practices. The lint set provided by the package is
+#   # activated in the `analysis_options.yaml` file located at the root of your
+#   # package. See that file for information about deactivating specific lint
+#   # rules and activating additional ones.
+#   flutter_lints: ^6.0.0
 dependencies:
   flutter:
     sdk: flutter
 
-  # The following adds the Cupertino Icons font to your application.
-  # Use with the CupertinoIcons class for iOS style icons.
+  # Existing packages (keep as-is)
   cupertino_icons: ^1.0.8
+  mobile_scanner: ^6.0.2 # keep whatever version you currently have
   google_fonts: ^9.0.0
-<<<<<<< Updated upstream
-  image_picker: ^1.2.4
-=======
-  shared_preferences: ^2.5.6
->>>>>>> Stashed changes
-  mobile_scanner: ^7.5.0
+  # 1. State Management (All 3 Devs)
+  flutter_bloc: ^8.1.6
+  equatable: ^2.0.5
+
+  # 2. Local Database & Session Storage (Dev 1 - Rofaida)
+  sqflite: ^2.3.3+1
+  path: ^1.9.0
+  shared_preferences: ^2.3.2
+
+  # 3. Networking / REST API (Dev 1 - Rofaida)
+  dio: ^5.7.0
+
+  # 4. Phone Call & Share Sheet (Dev 2 - Sally)
+  url_launcher: ^6.3.1
+  share_plus: ^10.1.0
+
+  # 5. Push Notifications (Dev 3 - Sondous)
+  firebase_core: ^3.6.0
+  firebase_messaging: ^15.1.3
+  flutter_local_notifications: ^17.2.3
+  
+  # 6. Multi-Language / L10n & RTL (Dev 3 - Sondous)
+  flutter_localizations:
+    sdk: flutter
+  intl: any # resolves automatically to the exact version pinned by flutter_localizations
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  flutter_lints: ^4.0.0
 
-  # The "flutter_lints" package below contains a set of recommended lints to
-  # encourage good coding practices. The lint set provided by the package is
-  # activated in the `analysis_options.yaml` file located at the root of your
-  # package. See that file for information about deactivating specific lint
-  # rules and activating additional ones.
-  flutter_lints: ^6.0.0
+  # 7. Unit / Cubit Testing (All 3 Devs)
+  bloc_test: ^9.1.7
+  sqflite_common_ffi: ^2.4.7
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

@@ -2,15 +2,18 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_text_style.dart';
-import '../data/dummy_data.dart';
+import '../widgets/app_confirm_dialog.dart';
+import '../../routes.dart';
 
 class DeleteAccountDialog extends StatefulWidget {
-  const DeleteAccountDialog({super.key});
+  final bool isProvider;
 
-  static Future<void> show(BuildContext context) {
+  const DeleteAccountDialog({super.key, this.isProvider = false});
+
+  static Future<void> show(BuildContext context, {bool isProvider = false}) {
     return showDialog(
       context: context,
-      builder: (_) => const DeleteAccountDialog(),
+      builder: (_) => DeleteAccountDialog(isProvider: isProvider),
     );
   }
 
@@ -45,10 +48,6 @@ class _DeleteAccountDialogState extends State<DeleteAccountDialog> {
       return;
     }
 
-    AppDummyData.myTicketsToday.clear();
-    AppDummyData.history.clear();
-    AppDummyData.currentClient = {};
-
     final navigator = Navigator.of(context, rootNavigator: true);
     final messenger = ScaffoldMessenger.of(context);
 
@@ -64,51 +63,23 @@ class _DeleteAccountDialogState extends State<DeleteAccountDialog> {
       ),
     );
 
-    navigator.pushNamedAndRemoveUntil('Login', (route) => false);
+    navigator.pushNamedAndRemoveUntil(AppRoutes.login, (route) => false);
   }
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      backgroundColor: AppColors.surfaceColor,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-      title: Row(
-        children: [
-          Container(
-            height: 36,
-            width: 36,
-            decoration: const BoxDecoration(
-              color: AppColors.decorativeColor2,
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.warning_amber_rounded,
-              color: AppColors.secondaryColor,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              _isConfirmedStep ? 'Confirm Password' : 'Delete Account?',
-              style: AppTextStyle.sectionTitle,
-            ),
-          ),
-        ],
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            _isConfirmedStep
-                ? 'Please enter your account password to permanently delete your Delti account.'
-                : 'Are you sure you want to delete your account? All your active tickets and queue history will be permanently removed.',
-            style: AppTextStyle.body,
-          ),
-          if (_isConfirmedStep) ...[
-            const SizedBox(height: 14),
-            TextField(
+    // Same popup as the rest of the app.
+    return AppConfirmDialog(
+      title: _isConfirmedStep ? 'Confirm Password' : 'Delete Account?',
+      message: _isConfirmedStep
+          ? 'Please enter your account password to permanently delete your Delti account.'
+          : widget.isProvider
+          ? 'Are you sure you want to delete your account? Your branch details and active queue will be permanently removed.'
+          : 'Are you sure you want to delete your account? All your active tickets and queue history will be permanently removed.',
+      confirmLabel: _isConfirmedStep ? 'Delete Permanently' : 'Yes, Continue',
+      onConfirm: _handleConfirm,
+      child: _isConfirmedStep
+          ? TextField(
               controller: _passwordController,
               obscureText: _obscurePassword,
               decoration: InputDecoration(
@@ -149,34 +120,8 @@ class _DeleteAccountDialogState extends State<DeleteAccountDialog> {
                   ),
                 ),
               ),
-            ),
-          ],
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text('Cancel', style: AppTextStyle.body),
-        ),
-        ElevatedButton(
-          onPressed: _handleConfirm,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.secondaryColor,
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-          ),
-          child: Text(
-            _isConfirmedStep ? 'Delete Permanently' : 'Yes, Continue',
-            style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.bold,
-              fontSize: 13,
-            ),
-          ),
-        ),
-      ],
+            )
+          : null,
     );
   }
 }

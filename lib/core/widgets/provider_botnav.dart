@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../theme/app_colors.dart';
 
 class ProviderBottomNav extends StatelessWidget {
@@ -48,9 +49,7 @@ class ProviderBottomNav extends StatelessWidget {
         children: [
           Icon(
             icon,
-            color: isSelected
-                ? AppColors.secondaryColor
-                : Colors.grey.shade500,
+            color: isSelected ? AppColors.secondaryColor : Colors.grey.shade500,
           ),
           const SizedBox(height: 4),
           Text(

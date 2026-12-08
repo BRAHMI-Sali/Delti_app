@@ -1,14 +1,6 @@
-<<<<<<< Updated upstream
-
-
-=======
->>>>>>> Stashed changes
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
-import'ClientProfile.dart';
-import'Alerts.dart';
-import'my_tickets_screen.dart';
 
 class AppBottomNav extends StatelessWidget {
   final int currentIndex;
@@ -46,77 +38,28 @@ class AppBottomNav extends StatelessWidget {
                 activeIcon: Icons.home_rounded,
                 label: 'Home',
                 isSelected: currentIndex == 0,
-                onTap: () {
-<<<<<<< Updated upstream
-                  onTap(0);
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => ClientProfile()),
-                  );
-=======
-                  if (currentIndex == 0) return;
-                  onTap(0);
-                  Navigator.pushNamed(context, 'ClientHome');
->>>>>>> Stashed changes
-                },
+                onTap: () => onTap(0),
               ),
               _NavItem(
                 icon: Icons.confirmation_number_outlined,
                 activeIcon: Icons.confirmation_number_rounded,
                 label: 'My Tickets',
                 isSelected: currentIndex == 1,
-                onTap: () {
-<<<<<<< Updated upstream
-                  onTap(1);
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => MyTicketsScreen()),
-                  );
-=======
-                  if (currentIndex == 1) return;
-                  onTap(1);
-                  Navigator.pushNamed(context, 'MyTickets');
->>>>>>> Stashed changes
-                },
+                onTap: () => onTap(1),
               ),
               _NavItem(
                 icon: Icons.notifications_none_rounded,
                 activeIcon: Icons.notifications_rounded,
                 label: 'Alerts',
                 isSelected: currentIndex == 2,
-                onTap: () {
-<<<<<<< Updated upstream
-                  onTap(2);
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => AlertScreen()),
-                  );
-=======
-                  if (currentIndex == 2) return;
-                  onTap(2);
-                  Navigator.pushNamed(context, 'Notifications');
->>>>>>> Stashed changes
-                },
+                onTap: () => onTap(2),
               ),
               _NavItem(
                 icon: Icons.person_outline_rounded,
                 activeIcon: Icons.person_rounded,
                 label: 'Profile',
                 isSelected: currentIndex == 3,
-<<<<<<< Updated upstream
-                onTap: ()  {
-                  onTap(2);
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => ClientProfile()),
-                  );
-=======
-                onTap: () {
-                  if (currentIndex == 3) return;
-                  onTap(3);
-                  Navigator.pushNamed(context, 'Profile');
->>>>>>> Stashed changes
-                },
+                onTap: () => onTap(3),
               ),
             ],
           ),
@@ -189,6 +132,31 @@ class _NavItem extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class ClientBottomNav extends StatelessWidget {
+  final int
+  currentIndex; // 0: Home, 1: MyTickets, 2: Alerts, 3: Profile, -1: sub-screen
+
+  const ClientBottomNav({super.key, required this.currentIndex});
+
+  static const List<String> _routes = [
+    'ClientHome',
+    'MyTickets',
+    'Notifications', // AlertScreen
+    'Profile',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return AppBottomNav(
+      currentIndex: currentIndex,
+      onTap: (index) {
+        if (index == currentIndex) return;
+        Navigator.pushReplacementNamed(context, _routes[index]);
+      },
     );
   }
 }

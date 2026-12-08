@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+
 import '../theme/app_colors.dart';
 import '../theme/app_text_style.dart';
 import '../widgets/app_scaffold.dart';
 
-class ProviderPrivacyTermsScreen extends StatelessWidget {
-  const ProviderPrivacyTermsScreen({super.key});
+class PrivacyTermsScreen extends StatelessWidget {
+  final bool isProvider;
+
+  const PrivacyTermsScreen({super.key, this.isProvider = false});
 
   @override
   Widget build(BuildContext context) {
@@ -69,8 +72,10 @@ class ProviderPrivacyTermsScreen extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 12),
-                          Text('Privacy Policy',
-                              style: AppTextStyle.sectionTitle),
+                          Text(
+                            'Privacy Policy',
+                            style: AppTextStyle.sectionTitle,
+                          ),
                         ],
                       ),
                       const SizedBox(height: 12),
@@ -119,8 +124,10 @@ class ProviderPrivacyTermsScreen extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 12),
-                          Text('Terms of Service',
-                              style: AppTextStyle.sectionTitle),
+                          Text(
+                            'Terms of Service',
+                            style: AppTextStyle.sectionTitle,
+                          ),
                         ],
                       ),
                       const SizedBox(height: 12),
@@ -152,10 +159,7 @@ class ProviderPrivacyTermsScreen extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          title,
-          style: AppTextStyle.button.copyWith(fontSize: 14),
-        ),
+        Text(title, style: AppTextStyle.button.copyWith(fontSize: 14)),
         const SizedBox(height: 4),
         Text(
           description,
