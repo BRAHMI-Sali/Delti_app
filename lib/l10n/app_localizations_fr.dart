@@ -25,7 +25,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get cancel => 'Annuler';
 
   @override
-  String get update => 'Mettre ? jour';
+  String get update => 'Mettre à jour';
 
   @override
   String get saveChanges => 'Enregistrer';
@@ -40,24 +40,24 @@ class AppLocalizationsFr extends AppLocalizations {
   String get changePassword => 'Changer le mot de passe';
 
   @override
-  String get retry => 'R?essayer';
+  String get retry => 'Réessayer';
 
   @override
   String get open => 'Ouvert';
 
   @override
-  String get closed => 'Ferm?';
+  String get closed => 'Fermé';
 
   @override
   String get myQueueTitle => 'Ma file d\'attente';
 
   @override
   String closesAt(String time) {
-    return 'Ferme ? $time';
+    return 'Ferme à $time';
   }
 
   @override
-  String get branchClosed => 'Agence ferm?e';
+  String get branchClosed => 'Agence fermée';
 
   @override
   String get queueIsActive => 'File active';
@@ -81,7 +81,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get inService => 'En service';
 
   @override
-  String get completedToday => 'Termin?s aujourd\'hui';
+  String get completedToday => 'Terminés aujourd\'hui';
 
   @override
   String get next => 'Suivant';
@@ -111,7 +111,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get servedToday => 'Servis aujourd\'hui';
 
   @override
-  String get skippedToday => 'Pass?s aujourd\'hui';
+  String get skippedToday => 'Passés aujourd\'hui';
 
   @override
   String waitingTab(int count) {
@@ -133,21 +133,21 @@ class AppLocalizationsFr extends AppLocalizations {
   String get ticket => 'Ticket';
 
   @override
-  String get upNext => '? suivre';
+  String get upNext => 'À suivre';
 
   @override
   String positionInLine(int position) {
-    return 'N?$position dans la file';
+    return 'N°$position dans la file';
   }
 
   @override
   String servedAt(String time) {
-    return 'Servi ? $time';
+    return 'Servi à $time';
   }
 
   @override
   String skippedAt(String time) {
-    return 'Pass? ? $time';
+    return 'Passé à $time';
   }
 
   @override
@@ -166,13 +166,13 @@ class AppLocalizationsFr extends AppLocalizations {
   String get registerWalkInTitle => 'Inscrire un visiteur';
 
   @override
-  String get walkInSubtitle => 'Cr?er un ticket pour un visiteur sur place.';
+  String get walkInSubtitle => 'Créer un ticket pour un visiteur sur place.';
 
   @override
   String get visitorNameOptional => 'Nom du visiteur (optionnel)';
 
   @override
-  String get issueTicket => 'Cr?er le ticket';
+  String get issueTicket => 'Créer le ticket';
 
   @override
   String get branchQrTitle => 'Code QR de l\'agence';
@@ -196,20 +196,20 @@ class AppLocalizationsFr extends AppLocalizations {
   String get walkInGuest => 'Visiteur sur place';
 
   @override
-  String get qrGuest => 'Invit? QR';
+  String get qrGuest => 'Invité QR';
 
   @override
-  String get accountSettings => 'Param?tres du compte';
+  String get accountSettings => 'Paramètres du compte';
 
   @override
-  String get manageBranchSubtitle => 'G?rer l\'agence et le responsable';
+  String get manageBranchSubtitle => 'Gérer l\'agence et le responsable';
 
   @override
   String get queueCounters => 'File et guichets';
 
   @override
   String countersStatus(int counters, String status) {
-    return '$counters guichets ? $status';
+    return '$counters guichets • $status';
   }
 
   @override
@@ -217,20 +217,20 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String closingHoursSubtitle(String time) {
-    return 'Ferme ? $time';
+    return 'Ferme à $time';
   }
 
   @override
-  String get privacyTerms => 'Confidentialit? et conditions';
+  String get privacyTerms => 'Confidentialité et conditions';
 
   @override
-  String get privacySubtitle => 'Votre vie priv?e compte';
+  String get privacySubtitle => 'Votre vie privée compte';
 
   @override
-  String get logOut => 'Se d?connecter';
+  String get logOut => 'Se déconnecter';
 
   @override
-  String get avgService => 'Dur?e moy.\npar visiteur';
+  String get avgService => 'Durée moy.\npar visiteur';
 
   @override
   String get servedTodayLabel => 'Visiteurs servis\naujourd\'hui';
@@ -265,7 +265,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get emailAddress => 'Adresse e-mail';
 
   @override
-  String get phoneOptional => 'T?l?phone (optionnel)';
+  String get phoneOptional => 'Téléphone (optionnel)';
 
   @override
   String get branchName => 'Nom de l\'agence';
@@ -286,16 +286,16 @@ class AppLocalizationsFr extends AppLocalizations {
   String get wilaya => 'Wilaya';
 
   @override
-  String get category => 'Cat?gorie';
+  String get category => 'Catégorie';
 
   @override
-  String get categoryAlgeriePoste => 'Alg?rie Poste';
+  String get categoryAlgeriePoste => 'Algérie Poste';
 
   @override
   String get categoryBureau => 'Bureau';
 
   @override
-  String get categoryHealth => 'Sant?';
+  String get categoryHealth => 'Santé';
 
   @override
   String get categoryBank => 'Banque';
@@ -310,7 +310,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get closingTime => 'Heure de fermeture';
 
   @override
-  String get updateLoginPassword => 'Mettre ? jour le mot de passe';
+  String get updateLoginPassword => 'Mettre à jour le mot de passe';
 
   @override
   String get currentPassword => 'Mot de passe actuel';
@@ -322,10 +322,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get confirmNewPassword => 'Confirmer le mot de passe';
 
   @override
-  String get passwordUpdated => 'Mot de passe mis ? jour !';
+  String get passwordUpdated => 'Mot de passe mis à jour !';
 
   @override
-  String get accountUpdated => 'Compte mis ? jour avec succ?s !';
+  String get accountUpdated => 'Compte mis à jour avec succès !';
 
   @override
   String get validationNameRequired => 'Le nom complet est requis';
@@ -338,7 +338,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get passwordTooShort =>
-      'Le mot de passe doit contenir au moins 6 caract?res';
+      'Le mot de passe doit contenir au moins 6 caractères';
 
   @override
   String get passwordMismatch => 'Les mots de passe ne correspondent pas';
@@ -350,24 +350,24 @@ class AppLocalizationsFr extends AppLocalizations {
   String get languageEnglish => 'Anglais';
 
   @override
-  String get languageFrench => 'Fran?ais';
+  String get languageFrench => 'Français';
 
   @override
   String get languageArabic => 'Arabe';
 
   @override
-  String get languageSystem => 'Par d?faut du syst?me';
+  String get languageSystem => 'Par défaut du système';
 
   @override
   String get errorNotProvider => 'Ce compte n\'est pas un compte prestataire.';
 
   @override
   String get errorMissingService =>
-      'Aucune agence n\'est li?e ? ce compte. Compl?tez l\'inscription ou ajoutez une agence.';
+      'Aucune agence n\'est liée à ce compte. Complétez l\'inscription ou ajoutez une agence.';
 
   @override
   String get errorBranchClosed =>
-      'L\'agence est ferm?e. Rouvrez-la d\'abord depuis les param?tres.';
+      'L\'agence est fermée. Rouvrez-la d\'abord depuis les paramètres.';
 
   @override
   String get errorQueuePaused =>
@@ -375,32 +375,32 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get errorQueueClosed =>
-      'La file est ferm?e ou en pause. Impossible d\'ajouter un visiteur.';
+      'La file est fermée ou en pause. Impossible d\'ajouter un visiteur.';
 
   @override
   String get errorUpdateFailed =>
-      'Impossible d\'enregistrer. Veuillez r?essayer.';
+      'Impossible d\'enregistrer. Veuillez réessayer.';
 
   @override
   String get errorLoad => 'Impossible de charger le compte prestataire.';
 
   @override
-  String get errorUnknown => 'Une erreur s\'est produite. Veuillez r?essayer.';
+  String get errorUnknown => 'Une erreur s\'est produite. Veuillez réessayer.';
 
   @override
-  String get noticeAccountUpdated => 'Compte mis ? jour.';
+  String get noticeAccountUpdated => 'Compte mis à jour.';
 
   @override
-  String get noticeQueueUpdated => 'File mise ? jour.';
+  String get noticeQueueUpdated => 'File mise à jour.';
 
   @override
-  String get noticeVisitorAdded => 'Visiteur ajout? ? la file.';
+  String get noticeVisitorAdded => 'Visiteur ajouté à la file.';
 
   @override
   String get noticeVisitorServed => 'Visiteur servi.';
 
   @override
-  String get noticeVisitorSkipped => 'Visiteur pass?.';
+  String get noticeVisitorSkipped => 'Visiteur passé.';
 
   @override
   String get providerProfile => 'Profil prestataire';
@@ -409,19 +409,19 @@ class AppLocalizationsFr extends AppLocalizations {
   String get providerName => 'Responsable';
 
   @override
-  String get providerPhone => 'T?l?phone';
+  String get providerPhone => 'Téléphone';
 
   @override
-  String get linkedBranch => 'Agence li?e';
+  String get linkedBranch => 'Agence liée';
 
   @override
-  String get role => 'R?le';
+  String get role => 'Rôle';
 
   @override
   String get providerRole => 'Prestataire';
 
   @override
-  String get noBranch => 'Aucune agence li?e';
+  String get noBranch => 'Aucune agence liée';
 
   @override
   String get deleteAccountQuestion => 'Supprimer le compte ?';
@@ -431,21 +431,21 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get deleteAccountPrompt =>
-      'Saisissez votre mot de passe pour supprimer d?finitivement votre compte Delti.';
+      'Saisissez votre mot de passe pour supprimer définitivement votre compte Delti.';
 
   @override
   String get deleteAccountProviderWarning =>
-      'Voulez-vous vraiment supprimer votre compte ? Les d?tails de l\'agence et la file active seront supprim?s d?finitivement.';
+      'Voulez-vous vraiment supprimer votre compte ? Les détails de l\'agence et la file active seront supprimés définitivement.';
 
   @override
   String get deleteAccountClientWarning =>
-      'Voulez-vous vraiment supprimer votre compte ? Vos tickets actifs et votre historique seront supprim?s d?finitivement.';
+      'Voulez-vous vraiment supprimer votre compte ? Vos tickets actifs et votre historique seront supprimés définitivement.';
 
   @override
   String get yesContinue => 'Oui, continuer';
 
   @override
-  String get deletePermanently => 'Supprimer d?finitivement';
+  String get deletePermanently => 'Supprimer définitivement';
 
   @override
   String get enterPassword => 'Saisissez votre mot de passe';
@@ -454,22 +454,22 @@ class AppLocalizationsFr extends AppLocalizations {
   String get enterPasswordRequired => 'Veuillez saisir votre mot de passe';
 
   @override
-  String get accountDeleted => 'Votre compte a ?t? supprim?.';
+  String get accountDeleted => 'Votre compte a été supprimé.';
 
   @override
-  String get noticeSyncCompleted => 'Synchronisation termin?e.';
+  String get noticeSyncCompleted => 'Synchronisation terminée.';
 
   @override
-  String get syncOnline => 'En ligne - synchronis?';
+  String get syncOnline => 'En ligne - synchronisé';
 
   @override
-  String get syncOffline => 'Hors ligne - donn?es en cache';
+  String get syncOffline => 'Hors ligne - données en cache';
 
   @override
-  String get syncPending => 'En attente - changements ? synchroniser';
+  String get syncPending => 'En attente - changements à synchroniser';
 
   @override
-  String get syncFailed => '?chec de synchro - action requise';
+  String get syncFailed => 'Échec de synchro - action requise';
 
   @override
   String get syncNow => 'Synchroniser';
@@ -488,5 +488,5 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get qrDemoNotice =>
-      'Code QR pr?t. Le scan n?cessite l\'endpoint d\'inscription du serveur.';
+      'Code QR prêt. Le scan nécessite l\'endpoint d\'inscription du serveur.';
 }

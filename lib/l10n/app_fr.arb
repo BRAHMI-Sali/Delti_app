@@ -5,16 +5,16 @@
   "navVisitors": "Visiteurs",
   "navMyService": "Mon service",
   "cancel": "Annuler",
-  "update": "Mettre ? jour",
+  "update": "Mettre \u00e0 jour",
   "saveChanges": "Enregistrer",
   "saving": "Enregistrement...",
   "deleteAccount": "Supprimer le compte",
   "changePassword": "Changer le mot de passe",
-  "retry": "R?essayer",
+  "retry": "R\u00e9essayer",
   "open": "Ouvert",
-  "closed": "Ferm?",
+  "closed": "Ferm\u00e9",
   "myQueueTitle": "Ma file d'attente",
-  "closesAt": "Ferme ? {time}",
+  "closesAt": "Ferme \u00e0 {time}",
   "@closesAt": {
     "placeholders": {
       "time": {
@@ -22,7 +22,7 @@
       }
     }
   },
-  "branchClosed": "Agence ferm?e",
+  "branchClosed": "Agence ferm\u00e9e",
   "queueIsActive": "File active",
   "queueIsPaused": "File en pause",
   "suspendQueue": "Suspendre la file",
@@ -30,7 +30,7 @@
   "nowServing": "En cours",
   "waiting": "en attente",
   "inService": "En service",
-  "completedToday": "Termin?s aujourd'hui",
+  "completedToday": "Termin\u00e9s aujourd'hui",
   "next": "Suivant",
   "callNextSubtitle": "Appeler le prochain visiteur",
   "skip": "Passer",
@@ -40,7 +40,7 @@
   "addCustomerViaQr": "Ajouter un client via QR",
   "queueVisitors": "Visiteurs de la file",
   "servedToday": "Servis aujourd'hui",
-  "skippedToday": "Pass?s aujourd'hui",
+  "skippedToday": "Pass\u00e9s aujourd'hui",
   "waitingTab": "En attente ({count})",
   "@waitingTab": {
     "placeholders": {
@@ -60,8 +60,8 @@
   "noVisitorsWaiting": "Aucun visiteur en attente",
   "noVisitorHistoryYet": "Aucun historique pour l'instant",
   "ticket": "Ticket",
-  "upNext": "? suivre",
-  "positionInLine": "N?{position} dans la file",
+  "upNext": "\u00c0 suivre",
+  "positionInLine": "N\u00b0{position} dans la file",
   "@positionInLine": {
     "placeholders": {
       "position": {
@@ -69,7 +69,7 @@
       }
     }
   },
-  "servedAt": "Servi ? {time}",
+  "servedAt": "Servi \u00e0 {time}",
   "@servedAt": {
     "placeholders": {
       "time": {
@@ -77,7 +77,7 @@
       }
     }
   },
-  "skippedAt": "Pass? ? {time}",
+  "skippedAt": "Pass\u00e9 \u00e0 {time}",
   "@skippedAt": {
     "placeholders": {
       "time": {
@@ -90,9 +90,9 @@
   "typeQr": "QR",
   "typeApp": "App",
   "registerWalkInTitle": "Inscrire un visiteur",
-  "walkInSubtitle": "Cr?er un ticket pour un visiteur sur place.",
+  "walkInSubtitle": "Cr\u00e9er un ticket pour un visiteur sur place.",
   "visitorNameOptional": "Nom du visiteur (optionnel)",
-  "issueTicket": "Cr?er le ticket",
+  "issueTicket": "Cr\u00e9er le ticket",
   "branchQrTitle": "Code QR de l'agence",
   "branchQrSubtitle": "Faites scanner ce code pour rejoindre la file.",
   "branchId": "ID agence : {id}",
@@ -106,11 +106,11 @@
   "simulateScan": "Simuler un scan",
   "qrClient": "Client QR",
   "walkInGuest": "Visiteur sur place",
-  "qrGuest": "Invit? QR",
-  "accountSettings": "Param?tres du compte",
-  "manageBranchSubtitle": "G?rer l'agence et le responsable",
+  "qrGuest": "Invit\u00e9 QR",
+  "accountSettings": "Param\u00e8tres du compte",
+  "manageBranchSubtitle": "G\u00e9rer l'agence et le responsable",
   "queueCounters": "File et guichets",
-  "countersStatus": "{counters} guichets ? {status}",
+  "countersStatus": "{counters} guichets \u2022 {status}",
   "@countersStatus": {
     "placeholders": {
       "counters": {
@@ -122,7 +122,7 @@
     }
   },
   "closingHours": "Heure de fermeture",
-  "closingHoursSubtitle": "Ferme ? {time}",
+  "closingHoursSubtitle": "Ferme \u00e0 {time}",
   "@closingHoursSubtitle": {
     "placeholders": {
       "time": {
@@ -130,10 +130,10 @@
       }
     }
   },
-  "privacyTerms": "Confidentialit? et conditions",
-  "privacySubtitle": "Votre vie priv?e compte",
-  "logOut": "Se d?connecter",
-  "avgService": "Dur?e moy.\npar visiteur",
+  "privacyTerms": "Confidentialit\u00e9 et conditions",
+  "privacySubtitle": "Votre vie priv\u00e9e compte",
+  "logOut": "Se d\u00e9connecter",
+  "avgService": "Dur\u00e9e moy.\npar visiteur",
   "servedTodayLabel": "Visiteurs servis\naujourd'hui",
   "minutesShort": "{minutes} min",
   "@minutesShort": {
@@ -151,72 +151,72 @@
   "branchManagerInfo": "Infos agence et responsable",
   "managerName": "Nom du responsable",
   "emailAddress": "Adresse e-mail",
-  "phoneOptional": "T?l?phone (optionnel)",
+  "phoneOptional": "T\u00e9l\u00e9phone (optionnel)",
   "branchName": "Nom de l'agence",
   "address": "Adresse",
   "city": "Ville",
   "municipality": "Commune",
   "municipalityHint": "Choisir une commune",
   "wilaya": "Wilaya",
-  "category": "Cat?gorie",
-  "categoryAlgeriePoste": "Alg?rie Poste",
+  "category": "Cat\u00e9gorie",
+  "categoryAlgeriePoste": "Alg\u00e9rie Poste",
   "categoryBureau": "Bureau",
-  "categoryHealth": "Sant?",
+  "categoryHealth": "Sant\u00e9",
   "categoryBank": "Banque",
   "categoryOther": "Autre",
   "openingTime": "Heure d'ouverture",
   "closingTime": "Heure de fermeture",
-  "updateLoginPassword": "Mettre ? jour le mot de passe",
+  "updateLoginPassword": "Mettre \u00e0 jour le mot de passe",
   "currentPassword": "Mot de passe actuel",
   "newPassword": "Nouveau mot de passe",
   "confirmNewPassword": "Confirmer le mot de passe",
-  "passwordUpdated": "Mot de passe mis ? jour !",
-  "accountUpdated": "Compte mis ? jour avec succ?s !",
+  "passwordUpdated": "Mot de passe mis \u00e0 jour !",
+  "accountUpdated": "Compte mis \u00e0 jour avec succ\u00e8s !",
   "validationNameRequired": "Le nom complet est requis",
   "validationEmailInvalid": "Veuillez saisir un e-mail valide",
   "passwordRequired": "Tous les champs sont requis",
-  "passwordTooShort": "Le mot de passe doit contenir au moins 6 caract?res",
+  "passwordTooShort": "Le mot de passe doit contenir au moins 6 caract\u00e8res",
   "passwordMismatch": "Les mots de passe ne correspondent pas",
   "language": "Langue",
   "languageEnglish": "Anglais",
-  "languageFrench": "Fran?ais",
+  "languageFrench": "Fran\u00e7ais",
   "languageArabic": "Arabe",
-  "languageSystem": "Par d?faut du syst?me",
+  "languageSystem": "Par d\u00e9faut du syst\u00e8me",
   "errorNotProvider": "Ce compte n'est pas un compte prestataire.",
-  "errorMissingService": "Aucune agence n'est li?e ? ce compte. Compl?tez l'inscription ou ajoutez une agence.",
-  "errorBranchClosed": "L'agence est ferm?e. Rouvrez-la d'abord depuis les param?tres.",
+  "errorMissingService": "Aucune agence n'est li\u00e9e \u00e0 ce compte. Compl\u00e9tez l'inscription ou ajoutez une agence.",
+  "errorBranchClosed": "L'agence est ferm\u00e9e. Rouvrez-la d'abord depuis les param\u00e8tres.",
   "errorQueuePaused": "La file est en pause. Reprenez-la avant d'appeler un visiteur.",
-  "errorQueueClosed": "La file est ferm?e ou en pause. Impossible d'ajouter un visiteur.",
-  "errorUpdateFailed": "Impossible d'enregistrer. Veuillez r?essayer.",
+  "errorQueueClosed": "La file est ferm\u00e9e ou en pause. Impossible d'ajouter un visiteur.",
+  "errorUpdateFailed": "Impossible d'enregistrer. Veuillez r\u00e9essayer.",
   "errorLoad": "Impossible de charger le compte prestataire.",
-  "errorUnknown": "Une erreur s'est produite. Veuillez r?essayer.",
-  "noticeAccountUpdated": "Compte mis ? jour.",
-  "noticeQueueUpdated": "File mise ? jour.",
-  "noticeVisitorAdded": "Visiteur ajout? ? la file.",
+  "errorUnknown": "Une erreur s'est produite. Veuillez r\u00e9essayer.",
+  "noticeAccountUpdated": "Compte mis \u00e0 jour.",
+  "noticeQueueUpdated": "File mise \u00e0 jour.",
+  "noticeVisitorAdded": "Visiteur ajout\u00e9 \u00e0 la file.",
   "noticeVisitorServed": "Visiteur servi.",
-  "noticeVisitorSkipped": "Visiteur pass?.",
+  "noticeVisitorSkipped": "Visiteur pass\u00e9.",
   "providerProfile": "Profil prestataire",
   "providerName": "Responsable",
-  "providerPhone": "T?l?phone",
-  "linkedBranch": "Agence li?e",
-  "role": "R?le",
+  "providerPhone": "T\u00e9l\u00e9phone",
+  "linkedBranch": "Agence li\u00e9e",
+  "role": "R\u00f4le",
   "providerRole": "Prestataire",
-  "noBranch": "Aucune agence li?e",
+  "noBranch": "Aucune agence li\u00e9e",
   "deleteAccountQuestion": "Supprimer le compte ?",
   "confirmPasswordTitle": "Confirmer le mot de passe",
-  "deleteAccountPrompt": "Saisissez votre mot de passe pour supprimer d?finitivement votre compte Delti.",
-  "deleteAccountProviderWarning": "Voulez-vous vraiment supprimer votre compte ? Les d?tails de l'agence et la file active seront supprim?s d?finitivement.",
-  "deleteAccountClientWarning": "Voulez-vous vraiment supprimer votre compte ? Vos tickets actifs et votre historique seront supprim?s d?finitivement.",
+  "deleteAccountPrompt": "Saisissez votre mot de passe pour supprimer d\u00e9finitivement votre compte Delti.",
+  "deleteAccountProviderWarning": "Voulez-vous vraiment supprimer votre compte ? Les d\u00e9tails de l'agence et la file active seront supprim\u00e9s d\u00e9finitivement.",
+  "deleteAccountClientWarning": "Voulez-vous vraiment supprimer votre compte ? Vos tickets actifs et votre historique seront supprim\u00e9s d\u00e9finitivement.",
   "yesContinue": "Oui, continuer",
-  "deletePermanently": "Supprimer d?finitivement",
+  "deletePermanently": "Supprimer d\u00e9finitivement",
   "enterPassword": "Saisissez votre mot de passe",
   "enterPasswordRequired": "Veuillez saisir votre mot de passe",
-  "accountDeleted": "Votre compte a ?t? supprim?.",
-  "noticeSyncCompleted": "Synchronisation termin?e.",
-  "syncOnline": "En ligne - synchronis?",
-  "syncOffline": "Hors ligne - donn?es en cache",
-  "syncPending": "En attente - changements ? synchroniser",
-  "syncFailed": "?chec de synchro - action requise",
+  "accountDeleted": "Votre compte a \u00e9t\u00e9 supprim\u00e9.",
+  "noticeSyncCompleted": "Synchronisation termin\u00e9e.",
+  "syncOnline": "En ligne - synchronis\u00e9",
+  "syncOffline": "Hors ligne - donn\u00e9es en cache",
+  "syncPending": "En attente - changements \u00e0 synchroniser",
+  "syncFailed": "\u00c9chec de synchro - action requise",
   "syncNow": "Synchroniser",
   "pendingChanges": "{count, plural, =0{Aucun changement en attente} =1{1 changement en attente} other{{count} changements en attente}}",
   "@pendingChanges": {
@@ -226,5 +226,5 @@
       }
     }
   },
-  "qrDemoNotice": "Code QR pr?t. Le scan n?cessite l'endpoint d'inscription du serveur."
+  "qrDemoNotice": "Code QR pr\u00eat. Le scan n\u00e9cessite l'endpoint d'inscription du serveur."
 }
