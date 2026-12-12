@@ -1,17 +1,36 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_style.dart';
 import '../../../../core/widgets/app_scaffold.dart';
 import '../../../../core/widgets/app_header.dart';
+import '../../../../l10n/l10n.dart';
 import '../../../../routes.dart';
+import '../../logic/provider_state.dart';
+import 'provider_account_settings_screen.dart';
+
+typedef ProviderQueueUpdate = Future<void> Function({
+  int? openCounters,
+  bool? allowWalkIns,
+  bool? isOpen,
+  bool? isQueueActive,
+  String? opensAt,
+  String? closesAt,
+});
 
 class ProviderServiceScreen extends StatefulWidget {
   final Map service;
   final Map provider;
   final List visitors;
   final VoidCallback onChanged;
+  final ProviderQueueUpdate? onUpdateQueue;
+  final Future<void> Function(Map<String, dynamic>, Map<String, dynamic>)?
+  onSaveAccount;
+  final Future<void> Function()? onLogout;
   final Widget? bottomNavigationBar;
+  final ProviderSyncStatus syncStatus;
+  final int pendingOperationsCount;
+  final Future<void> Function()? onSyncNow;
 
   const ProviderServiceScreen({
     super.key,
@@ -19,7 +38,13 @@ class ProviderServiceScreen extends StatefulWidget {
     required this.provider,
     required this.visitors,
     required this.onChanged,
+    this.onUpdateQueue,
+    this.onSaveAccount,
+    this.onLogout,
     this.bottomNavigationBar,
+    this.syncStatus = ProviderSyncStatus.offlineCached,
+    this.pendingOperationsCount = 0,
+    this.onSyncNow,
   });
 
   @override
@@ -28,6 +53,7 @@ class ProviderServiceScreen extends StatefulWidget {
 
 class _ProviderServiceScreenState extends State<ProviderServiceScreen> {
   Future<void> _pickClosingTime() async {
+    final l10n = context.l10n;
     final String current = widget.service['closesAt'] ?? '17:00';
     final parts = current.split(':');
     final initial = TimeOfDay(
@@ -35,17 +61,22 @@ class _ProviderServiceScreenState extends State<ProviderServiceScreen> {
       minute: parts.length > 1 ? (int.tryParse(parts[1]) ?? 0) : 0,
     );
 
-    final picked = await showTimePicker(context: context, initialTime: initial);
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: initial,
+      helpText: l10n.closingTime,
+    );
 
     if (picked != null) {
       final h = picked.hour.toString().padLeft(2, '0');
       final m = picked.minute.toString().padLeft(2, '0');
-      setState(() => widget.service['closesAt'] = '$h:$m');
+      await widget.onUpdateQueue?.call(closesAt: '$h:$m');
       widget.onChanged();
     }
   }
 
   void _openQueueControls() {
+    final l10n = context.l10n;
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.white,
@@ -53,31 +84,36 @@ class _ProviderServiceScreenState extends State<ProviderServiceScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) {
+        var isOpen = widget.service['isOpen'] ?? true;
+        var allowWalkIns = widget.service['allowWalkIns'] ?? true;
+        var counters = widget.service['openCounters'] ?? 1;
+        if (counters < 1) counters = 1;
+
         return StatefulBuilder(
           builder: (ctx, setModalState) {
-            final bool isOpen = widget.service['isOpen'] ?? true;
-            final bool allowWalkIns = widget.service['allowWalkIns'] ?? true;
-            final int counters = widget.service['openCounters'] ?? 1;
-
             return Padding(
               padding: const EdgeInsets.all(20),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text('Queue & Counters', style: AppTextStyle.sectionTitle),
+                  Text(
+                    l10n.queueCountersTitle,
+                    style: AppTextStyle.sectionTitle,
+                  ),
                   const SizedBox(height: 16),
                   Row(
                     children: [
-                      Text('Active Counters', style: AppTextStyle.button),
+                      Text(l10n.activeCounters, style: AppTextStyle.button),
                       const Spacer(),
                       IconButton(
                         icon: const Icon(Icons.remove_circle_outline),
                         onPressed: counters > 1
-                            ? () {
-                                setState(
-                                  () => widget.service['openCounters']--,
+                            ? () async {
+                                final next = counters - 1;
+                                setModalState(() => counters = next);
+                                await widget.onUpdateQueue?.call(
+                                  openCounters: next,
                                 );
-                                setModalState(() {});
                                 widget.onChanged();
                               }
                             : null,
@@ -85,9 +121,10 @@ class _ProviderServiceScreenState extends State<ProviderServiceScreen> {
                       Text('$counters', style: AppTextStyle.sectionTitle),
                       IconButton(
                         icon: const Icon(Icons.add_circle_outline),
-                        onPressed: () {
-                          setState(() => widget.service['openCounters']++);
-                          setModalState(() {});
+                        onPressed: () async {
+                          final next = counters + 1;
+                          setModalState(() => counters = next);
+                          await widget.onUpdateQueue?.call(openCounters: next);
                           widget.onChanged();
                         },
                       ),
@@ -95,15 +132,16 @@ class _ProviderServiceScreenState extends State<ProviderServiceScreen> {
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: Text('Walk-in Visitors', style: AppTextStyle.button),
+                    title: Text(
+                      l10n.walkInVisitors,
+                      style: AppTextStyle.button,
+                    ),
                     activeTrackColor: AppColors.primaryColor,
                     value: allowWalkIns && isOpen,
                     onChanged: isOpen
-                        ? (val) {
-                            setState(
-                              () => widget.service['allowWalkIns'] = val,
-                            );
-                            setModalState(() {});
+                        ? (val) async {
+                            setModalState(() => allowWalkIns = val);
+                            await widget.onUpdateQueue?.call(allowWalkIns: val);
                             widget.onChanged();
                           }
                         : null,
@@ -113,22 +151,19 @@ class _ProviderServiceScreenState extends State<ProviderServiceScreen> {
                     width: double.infinity,
                     height: 48,
                     child: ElevatedButton(
-                      onPressed: () {
+                      onPressed: () async {
                         final now = DateTime.now();
                         final timeStr =
                             '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
-                        setState(() {
-                          if (isOpen) {
-                            widget.service['isOpen'] = false;
-                            widget.service['isQueueActive'] = false;
-                            widget.service['closesAt'] = timeStr;
-                          } else {
-                            widget.service['isOpen'] = true;
-                            widget.service['isQueueActive'] = true;
-                          }
-                        });
+                        final nextOpen = !isOpen;
+                        setModalState(() => isOpen = nextOpen);
+                        await widget.onUpdateQueue?.call(
+                          isOpen: nextOpen,
+                          isQueueActive: nextOpen,
+                          closesAt: nextOpen ? null : timeStr,
+                        );
                         widget.onChanged();
-                        Navigator.pop(ctx);
+                        if (ctx.mounted) Navigator.pop(ctx);
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: isOpen
@@ -140,7 +175,7 @@ class _ProviderServiceScreenState extends State<ProviderServiceScreen> {
                         ),
                       ),
                       child: Text(
-                        isOpen ? 'Close Queue Now' : 'Reopen Queue',
+                        isOpen ? l10n.closeQueueNow : l10n.reopenQueue,
                         style: AppTextStyle.button.copyWith(
                           color: isOpen
                               ? Colors.red.shade700
@@ -159,19 +194,21 @@ class _ProviderServiceScreenState extends State<ProviderServiceScreen> {
   }
 
   void _goToAccountSettings() {
-    Navigator.pushNamed(
+    Navigator.push(
       context,
-      AppRoutes.providerSettings,
-      arguments: {
-        'service': widget.service,
-        'provider': widget.provider,
-        'onSaved': () => setState(() {}),
-      },
+      MaterialPageRoute(
+        builder: (_) => ProviderAccountSettingsScreen(
+          service: widget.service,
+          provider: widget.provider,
+          onSave: widget.onSaveAccount ?? (provider, service) async {},
+        ),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final service = widget.service;
     final provider = widget.provider;
     final bool isOpen = service['isOpen'] ?? true;
@@ -187,6 +224,11 @@ class _ProviderServiceScreenState extends State<ProviderServiceScreen> {
           children: [
             // Empty space reserved for your custom app header
             AppHeader(showBell: false, hasUnreadAlert: false, onBellTap: null),
+            _SyncStatusBanner(
+              status: widget.syncStatus,
+              pendingCount: widget.pendingOperationsCount,
+              onSyncNow: widget.onSyncNow,
+            ),
 
             // 1. Branch Image Card with Email (Matches MyQueueScreen style)
             GestureDetector(
@@ -238,7 +280,7 @@ class _ProviderServiceScreenState extends State<ProviderServiceScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                service['name'] ?? 'Main Post Office',
+                                service['name'] ?? l10n.providerProfile,
                                 style: AppTextStyle.sectionTitle.copyWith(
                                   fontSize: 15,
                                 ),
@@ -254,7 +296,7 @@ class _ProviderServiceScreenState extends State<ProviderServiceScreen> {
                               ),
                               const SizedBox(height: 3),
                               Text(
-                                '${service['city'] ?? 'Algiers'}, ${service['wilaya'] ?? '16 - Alger'}',
+                                '${service['city'] ?? ''}, ${service['wilaya'] ?? ''}',
                                 style: AppTextStyle.body.copyWith(
                                   fontSize: 11.5,
                                 ),
@@ -299,14 +341,14 @@ class _ProviderServiceScreenState extends State<ProviderServiceScreen> {
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              '$avgPace min',
+                              l10n.minutesShort(avgPace),
                               style: AppTextStyle.pageTitle.copyWith(
                                 fontSize: 20,
                               ),
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'Avg. service\nper visitor',
+                              l10n.avgService,
                               textAlign: TextAlign.center,
                               style: AppTextStyle.body.copyWith(fontSize: 12),
                             ),
@@ -339,7 +381,7 @@ class _ProviderServiceScreenState extends State<ProviderServiceScreen> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'Visitors served\ntoday',
+                              l10n.servedTodayLabel,
                               textAlign: TextAlign.center,
                               style: AppTextStyle.body.copyWith(fontSize: 12),
                             ),
@@ -366,8 +408,8 @@ class _ProviderServiceScreenState extends State<ProviderServiceScreen> {
                   children: [
                     _menuTile(
                       Icons.settings_outlined,
-                      'Account Settings',
-                      'Manage branch & manager details',
+                      l10n.accountSettings,
+                      l10n.manageBranchSubtitle,
                       _goToAccountSettings,
                     ),
                     Divider(
@@ -378,8 +420,11 @@ class _ProviderServiceScreenState extends State<ProviderServiceScreen> {
                     ),
                     _menuTile(
                       Icons.work_outline_rounded,
-                      'Queue & Counters',
-                      '$counters counters • ${isOpen ? 'Open' : 'Closed'}',
+                      l10n.queueCounters,
+                      l10n.countersStatus(
+                        counters,
+                        isOpen ? l10n.open : l10n.closed,
+                      ),
                       _openQueueControls,
                     ),
                     Divider(
@@ -390,8 +435,8 @@ class _ProviderServiceScreenState extends State<ProviderServiceScreen> {
                     ),
                     _menuTile(
                       Icons.schedule_rounded,
-                      'Closing Hours',
-                      'Closes at ${service['closesAt'] ?? '17:00'}',
+                      l10n.closingHours,
+                      l10n.closingHoursSubtitle(service['closesAt'] ?? '17:00'),
                       _pickClosingTime,
                     ),
                     Divider(
@@ -402,8 +447,8 @@ class _ProviderServiceScreenState extends State<ProviderServiceScreen> {
                     ),
                     _menuTile(
                       Icons.verified_user_outlined,
-                      'Privacy & Terms',
-                      'Your privacy matters',
+                      l10n.privacyTerms,
+                      l10n.privacySubtitle,
                       () {
                         Navigator.pushNamed(
                           context,
@@ -424,7 +469,9 @@ class _ProviderServiceScreenState extends State<ProviderServiceScreen> {
               width: double.infinity,
               height: 52,
               child: ElevatedButton(
-                onPressed: () {
+                onPressed: () async {
+                  await widget.onLogout?.call();
+                  if (!context.mounted) return;
                   // Log out and clear the stack.
                   Navigator.pushNamedAndRemoveUntil(
                     context,
@@ -452,7 +499,7 @@ class _ProviderServiceScreenState extends State<ProviderServiceScreen> {
                       size: 20,
                     ),
                     const SizedBox(width: 8),
-                    Text('Log Out', style: AppTextStyle.sectionTitle),
+                    Text(l10n.logOut, style: AppTextStyle.sectionTitle),
                   ],
                 ),
               ),
@@ -491,3 +538,84 @@ class _ProviderServiceScreenState extends State<ProviderServiceScreen> {
     );
   }
 }
+
+class _SyncStatusBanner extends StatelessWidget {
+  const _SyncStatusBanner({
+    required this.status,
+    required this.pendingCount,
+    this.onSyncNow,
+  });
+
+  final ProviderSyncStatus status;
+  final int pendingCount;
+  final Future<void> Function()? onSyncNow;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final (color, icon, label) = switch (status) {
+      ProviderSyncStatus.onlineSynced => (
+          Colors.green.shade700,
+          Icons.cloud_done_outlined,
+          l10n.syncOnline,
+        ),
+      ProviderSyncStatus.offlineCached => (
+          Colors.orange.shade700,
+          Icons.cloud_off_outlined,
+          l10n.syncOffline,
+        ),
+      ProviderSyncStatus.pendingSync => (
+          Colors.amber.shade800,
+          Icons.sync_outlined,
+          l10n.syncPending,
+        ),
+      ProviderSyncStatus.syncFailed => (
+          Colors.red.shade700,
+          Icons.sync_problem_outlined,
+          l10n.syncFailed,
+        ),
+    };
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: color, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: AppTextStyle.body.copyWith(fontSize: 12).copyWith(
+                    color: color,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  l10n.pendingChanges(pendingCount),
+                  style: AppTextStyle.body.copyWith(fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          if (onSyncNow != null &&
+              (status == ProviderSyncStatus.pendingSync ||
+                  status == ProviderSyncStatus.syncFailed))
+            TextButton(
+              onPressed: () => onSyncNow?.call(),
+              child: Text(l10n.syncNow),
+            ),
+        ],
+      ),
+    );
+  }
+}
+

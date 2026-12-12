@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_style.dart';
 import '../../../../core/widgets/app_scaffold.dart';
+import '../../../../l10n/l10n.dart';
 import '../widgets/provider_header.dart';
 import '../widgets/visitor_tile.dart';
 
@@ -29,20 +30,24 @@ class _ProviderVisitorsScreenState extends State<ProviderVisitorsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final List waitingList = [];
     final List historyList = [];
-    int servedCount = 0;
-    int skippedCount = 0;
 
     for (var v in widget.visitors) {
       if (v['status'] == 'Waiting') {
+        // Already ordered oldest ticket first by the repository.
         waitingList.add(v);
       } else {
-        historyList.insert(0, v);
+        // Already ordered newest handled first by the repository.
+        historyList.add(v);
       }
-      if (v['status'] == 'Served') servedCount++;
-      if (v['status'] == 'Skipped') skippedCount++;
     }
+
+    final int servedCount =
+        (widget.service['completedToday'] as num?)?.toInt() ?? 0;
+    final int skippedCount =
+        (widget.service['skippedToday'] as num?)?.toInt() ?? 0;
 
     final List currentList = selectedTab == 0 ? waitingList : historyList;
 
@@ -50,7 +55,7 @@ class _ProviderVisitorsScreenState extends State<ProviderVisitorsScreen> {
       body: SingleChildScrollView(
         child: Column(
           children: [
-            const ProviderHeader(title: 'Queue Visitors'),
+            ProviderHeader(title: l10n.queueVisitors),
             const SizedBox(height: 8),
 
             // 1. 2-Column Day Stats Card
@@ -87,7 +92,7 @@ class _ProviderVisitorsScreenState extends State<ProviderVisitorsScreen> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'Served today',
+                              l10n.servedToday,
                               style: AppTextStyle.body.copyWith(fontSize: 12),
                             ),
                           ],
@@ -119,7 +124,7 @@ class _ProviderVisitorsScreenState extends State<ProviderVisitorsScreen> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'Skipped today',
+                              l10n.skippedToday,
                               style: AppTextStyle.body.copyWith(fontSize: 12),
                             ),
                           ],
@@ -137,9 +142,9 @@ class _ProviderVisitorsScreenState extends State<ProviderVisitorsScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 14),
               child: Row(
                 children: [
-                  _tabButton('Waiting (${waitingList.length})', 0),
+                  _tabButton(l10n.waitingTab(waitingList.length), 0),
                   const SizedBox(width: 10),
-                  _tabButton('History (${historyList.length})', 1),
+                  _tabButton(l10n.historyTab(historyList.length), 1),
                 ],
               ),
             ),
@@ -171,8 +176,8 @@ class _ProviderVisitorsScreenState extends State<ProviderVisitorsScreen> {
                         const SizedBox(height: 10),
                         Text(
                           selectedTab == 0
-                              ? 'No visitors waiting'
-                              : 'No visitor history yet',
+                              ? l10n.noVisitorsWaiting
+                              : l10n.noVisitorHistoryYet,
                           style: AppTextStyle.body,
                         ),
                       ],

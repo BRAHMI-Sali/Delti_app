@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/signup_screen.dart';
 import '../../features/auth/presentation/screens/splash_screen.dart';
 import '../../features/auth/presentation/screens/verification_screen.dart';
+import '../../features/auth/logic/auth_cubit.dart';
+import '../../features/auth/logic/auth_state.dart';
 import '../../features/client/presentation/screens/account_settings_screen.dart';
 import '../../features/client/presentation/screens/alert_screen.dart';
 import '../../features/client/presentation/screens/client_profile_screen.dart';
@@ -15,6 +18,7 @@ import '../../features/client/presentation/screens/service_screen.dart';
 import '../../features/client/presentation/screens/ticket_screen.dart';
 import '../../features/provider/presentation/screens/provider_account_settings_screen.dart';
 import '../../features/provider/presentation/screens/provider_main_screen.dart';
+import '../../features/provider/data/repositories/provider_repository.dart';
 import 'core/screens/privacy_terms_screen.dart';
 
 class AppRoutes {
@@ -88,24 +92,58 @@ final Map<String, WidgetBuilder> appRoutes = {
   AppRoutes.serviceDetails: (context) => const ServiceScreen(),
 
   // --- Provider ---
-  'ProviderHome': (context) => const ProviderMainScreen(),
-  AppRoutes.providerHome: (context) => const ProviderMainScreen(),
+  'ProviderHome': (context) {
+    final state = context.read<AuthCubit>().state;
+    if (state is! Authenticated || !state.user.isProvider) {
+      return const LoginScreen();
+    }
+    return ProviderMainScreen(
+      providerRepository: context.read<ProviderRepository>(),
+      user: state.user,
+    );
+  },
+  AppRoutes.providerHome: (context) {
+    final state = context.read<AuthCubit>().state;
+    if (state is! Authenticated || !state.user.isProvider) {
+      return const LoginScreen();
+    }
+    return ProviderMainScreen(
+      providerRepository: context.read<ProviderRepository>(),
+      user: state.user,
+    );
+  },
   'ProviderSettings': (context) {
     final args =
         ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
     return ProviderAccountSettingsScreen(
-      service: args?['service'] ?? <String, dynamic>{},
-      provider: args?['provider'] ?? <String, dynamic>{},
-      onSaved: args?['onSaved'] ?? () {},
+      service: Map<String, dynamic>.from(args?['service'] as Map? ?? const {}),
+      provider: Map<String, dynamic>.from(
+        args?['provider'] as Map? ?? const {},
+      ),
+      onSave:
+          args?['onSave']
+              as Future<void> Function(
+                Map<String, dynamic>,
+                Map<String, dynamic>,
+              )? ??
+          (provider, service) async {},
     );
   },
   AppRoutes.providerSettings: (context) {
     final args =
         ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
     return ProviderAccountSettingsScreen(
-      service: args?['service'] ?? <String, dynamic>{},
-      provider: args?['provider'] ?? <String, dynamic>{},
-      onSaved: args?['onSaved'] ?? () {},
+      service: Map<String, dynamic>.from(args?['service'] as Map? ?? const {}),
+      provider: Map<String, dynamic>.from(
+        args?['provider'] as Map? ?? const {},
+      ),
+      onSave:
+          args?['onSave']
+              as Future<void> Function(
+                Map<String, dynamic>,
+                Map<String, dynamic>,
+              )? ??
+          (provider, service) async {},
     );
   },
 };

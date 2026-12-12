@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 import '../../../../core/constants/schema_keys.dart';
+import '../../../client/data/models/service_model.dart';
 
 enum UserRole {
   client('client'),
@@ -25,6 +26,7 @@ class UserModel extends Equatable {
     this.role = UserRole.client,
     this.token = '',
     this.serviceId,
+    this.service,
   });
 
   final String id;
@@ -36,6 +38,7 @@ class UserModel extends Equatable {
 
   /// Populated when [role] is [UserRole.provider] to link the provider to their branch.
   final String? serviceId;
+  final ServiceModel? service;
 
   bool get isProvider => role == UserRole.provider;
   bool get isClient => role == UserRole.client;
@@ -44,7 +47,14 @@ class UserModel extends Equatable {
     // Support both flat {id, email, token} and nested {user: {...}, token: '...'} payloads.
     final userObj = map['user'] is Map
         ? Map<String, dynamic>.from(map['user'] as Map)
-        : map;
+        : map['provider'] is Map
+            ? Map<String, dynamic>.from(map['provider'] as Map)
+            : map;
+    final serviceObj = userObj['service'] is Map
+        ? Map<String, dynamic>.from(userObj['service'] as Map)
+        : map['service'] is Map
+            ? Map<String, dynamic>.from(map['service'] as Map)
+            : null;
 
     return UserModel(
       id: (userObj[SchemaKeys.id] ?? '').toString(),
@@ -65,8 +75,12 @@ class UserModel extends Equatable {
               userObj['access_token'] ??
               '')
           .toString(),
-      serviceId: (userObj[SchemaKeys.serviceId] ?? userObj['service_id'])
+      serviceId: (userObj[SchemaKeys.serviceId] ??
+              userObj['service_id'] ??
+              serviceObj?[SchemaKeys.id] ??
+              serviceObj?['service_id'])
           ?.toString(),
+      service: serviceObj == null ? null : ServiceModel.fromMap(serviceObj),
     );
   }
 
@@ -78,6 +92,7 @@ class UserModel extends Equatable {
         SchemaKeys.role: role.value,
         SchemaKeys.token: token,
         if (serviceId != null) SchemaKeys.serviceId: serviceId,
+        if (service != null) 'service': service!.toMap(),
       };
 
   UserModel copyWith({
@@ -88,6 +103,7 @@ class UserModel extends Equatable {
     UserRole? role,
     String? token,
     String? serviceId,
+    ServiceModel? service,
   }) {
     return UserModel(
       id: id ?? this.id,
@@ -97,6 +113,7 @@ class UserModel extends Equatable {
       role: role ?? this.role,
       token: token ?? this.token,
       serviceId: serviceId ?? this.serviceId,
+      service: service ?? this.service,
     );
   }
 
@@ -109,5 +126,6 @@ class UserModel extends Equatable {
         role,
         token,
         serviceId,
+        service,
       ];
 }

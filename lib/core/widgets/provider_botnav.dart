@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/l10n.dart';
 import '../theme/app_colors.dart';
 
 class ProviderBottomNav extends StatelessWidget {
@@ -14,6 +15,7 @@ class ProviderBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -30,9 +32,9 @@ class ProviderBottomNav extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: [
-            _buildItem(Icons.dashboard_rounded, 'My Queue', 0),
-            _buildItem(Icons.groups_rounded, 'Visitors', 1),
-            _buildItem(Icons.storefront_rounded, 'My Service', 2),
+            _buildItem(Icons.dashboard_rounded, l10n.navMyQueue, 0),
+            _buildItem(Icons.groups_rounded, l10n.navVisitors, 1),
+            _buildItem(Icons.storefront_rounded, l10n.navMyService, 2),
           ],
         ),
       ),

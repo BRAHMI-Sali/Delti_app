@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_style.dart';
 import '../widgets/app_confirm_dialog.dart';
+import '../../l10n/l10n.dart';
 import '../../routes.dart';
 
 class DeleteAccountDialog extends StatefulWidget {
@@ -34,6 +35,7 @@ class _DeleteAccountDialogState extends State<DeleteAccountDialog> {
   }
 
   void _handleConfirm() {
+    final l10n = context.l10n;
     if (!_isConfirmedStep) {
       setState(() {
         _isConfirmedStep = true;
@@ -43,7 +45,7 @@ class _DeleteAccountDialogState extends State<DeleteAccountDialog> {
 
     if (_passwordController.text.trim().isEmpty) {
       setState(() {
-        _errorMessage = 'Please enter your password';
+        _errorMessage = l10n.enterPasswordRequired;
       });
       return;
     }
@@ -54,11 +56,11 @@ class _DeleteAccountDialogState extends State<DeleteAccountDialog> {
     Navigator.pop(context);
 
     messenger.showSnackBar(
-      const SnackBar(
+      SnackBar(
         backgroundColor: AppColors.secondaryColor,
         content: Text(
-          'Your account has been deleted.',
-          style: TextStyle(color: Colors.white),
+          l10n.accountDeleted,
+          style: const TextStyle(color: Colors.white),
         ),
       ),
     );
@@ -68,22 +70,27 @@ class _DeleteAccountDialogState extends State<DeleteAccountDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     // Same popup as the rest of the app.
     return AppConfirmDialog(
-      title: _isConfirmedStep ? 'Confirm Password' : 'Delete Account?',
+      title: _isConfirmedStep
+          ? l10n.confirmPasswordTitle
+          : l10n.deleteAccountQuestion,
       message: _isConfirmedStep
-          ? 'Please enter your account password to permanently delete your Delti account.'
+          ? l10n.deleteAccountPrompt
           : widget.isProvider
-          ? 'Are you sure you want to delete your account? Your branch details and active queue will be permanently removed.'
-          : 'Are you sure you want to delete your account? All your active tickets and queue history will be permanently removed.',
-      confirmLabel: _isConfirmedStep ? 'Delete Permanently' : 'Yes, Continue',
+          ? l10n.deleteAccountProviderWarning
+          : l10n.deleteAccountClientWarning,
+      confirmLabel: _isConfirmedStep
+          ? l10n.deletePermanently
+          : l10n.yesContinue,
       onConfirm: _handleConfirm,
       child: _isConfirmedStep
           ? TextField(
               controller: _passwordController,
               obscureText: _obscurePassword,
               decoration: InputDecoration(
-                hintText: 'Enter your password',
+                hintText: l10n.enterPassword,
                 hintStyle: AppTextStyle.body,
                 errorText: _errorMessage,
                 prefixIcon: const Icon(

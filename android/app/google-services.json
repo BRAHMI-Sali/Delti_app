@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "326930830422",
+    "project_id": "delti-app",
+    "storage_bucket": "delti-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:326930830422:android:65391aeca91a6ceae717f7",
+        "android_client_info": {
+          "package_name": "com.example.delti_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBCGdBOytFYJvD6_fZz1kZ4UO8yAdlmj8k"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

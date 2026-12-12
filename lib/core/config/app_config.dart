@@ -1,7 +1,11 @@
+import 'api_config.dart';
+
 class AppConfig {
   static const String appName = 'Delti';
-  static const String baseUrl =
-      'https://api.delti.dz/v1'; // Replace with backend URL
+
+  /// Single source of truth for the API base URL.
+  static String get baseUrl => ApiConfig.baseUrl;
+
   static const Duration connectTimeout = Duration(seconds: 10);
   static const Duration receiveTimeout = Duration(seconds: 10);
 }

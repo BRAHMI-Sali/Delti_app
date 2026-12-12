@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_style.dart';
 import '../../../../core/widgets/app_scaffold.dart';
+import '../../../../l10n/l10n.dart';
 import '../widgets/provider_header.dart';
 import '../widgets/provider_modals.dart';
 import '../widgets/service_branch_card.dart';
@@ -35,6 +36,7 @@ class MyQueueScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final bool isOpen = service['isOpen'] ?? true;
     final bool isActive = isOpen && (service['isQueueActive'] ?? true);
 
@@ -43,7 +45,7 @@ class MyQueueScreen extends StatelessWidget {
         child: Column(
           children: [
             ProviderHeader(
-              title: 'My Queue',
+              title: l10n.myQueueTitle,
               rightIcon: Icons.qr_code_scanner_rounded,
               onRightTap: isOpen
                   ? () =>
@@ -54,7 +56,7 @@ class MyQueueScreen extends StatelessWidget {
 
             ServiceBranchCard(
               service: service,
-              subtitleText: 'Closes at ${service['closesAt'] ?? '17:00'}',
+              subtitleText: l10n.closesAt(service['closesAt'] ?? '17:00'),
               onTap: onOpenSettings,
             ),
             const SizedBox(height: 6),
@@ -80,8 +82,10 @@ class MyQueueScreen extends StatelessWidget {
                   Expanded(
                     child: Text(
                       !isOpen
-                          ? 'Branch is closed'
-                          : (isActive ? 'Queue is active' : 'Queue is paused'),
+                          ? l10n.branchClosed
+                          : (isActive
+                                ? l10n.queueIsActive
+                                : l10n.queueIsPaused),
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
@@ -113,7 +117,7 @@ class MyQueueScreen extends StatelessWidget {
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            isActive ? 'Suspend Queue' : 'Resume Queue',
+                            isActive ? l10n.suspendQueue : l10n.resumeQueue,
                             style: AppTextStyle.button.copyWith(fontSize: 12.5),
                           ),
                         ],
@@ -144,7 +148,7 @@ class MyQueueScreen extends StatelessWidget {
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Text('Now Serving', style: AppTextStyle.body),
+                            Text(l10n.nowServing, style: AppTextStyle.body),
                             Text(
                               '#${service['nowServing']}',
                               style: const TextStyle(
@@ -183,7 +187,7 @@ class MyQueueScreen extends StatelessWidget {
                                 ),
                               ),
                               Text(
-                                'waiting',
+                                l10n.waiting,
                                 style: AppTextStyle.body.copyWith(fontSize: 12),
                               ),
                             ],
@@ -231,7 +235,7 @@ class MyQueueScreen extends StatelessWidget {
                                 ),
                               ),
                               Text(
-                                'In Service',
+                                l10n.inService,
                                 style: AppTextStyle.body.copyWith(fontSize: 12),
                               ),
                             ],
@@ -260,7 +264,7 @@ class MyQueueScreen extends StatelessWidget {
                               ),
                             ),
                             Text(
-                              'Completed today',
+                              l10n.completedToday,
                               style: AppTextStyle.body.copyWith(fontSize: 12),
                             ),
                           ],
@@ -290,9 +294,9 @@ class MyQueueScreen extends StatelessWidget {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text('Next', style: AppTextStyle.sectionTitle),
+                    Text(l10n.next, style: AppTextStyle.sectionTitle),
                     Text(
-                      'Call the next waiting visitor',
+                      l10n.callNextSubtitle,
                       style: AppTextStyle.body.copyWith(
                         fontSize: 12,
                         color: AppColors.secondaryColor,
@@ -338,9 +342,9 @@ class MyQueueScreen extends StatelessWidget {
                               mainAxisAlignment: MainAxisAlignment.center,
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text('Skip', style: AppTextStyle.button),
+                                Text(l10n.skip, style: AppTextStyle.button),
                                 Text(
-                                  'Mark absent',
+                                  l10n.markAbsent,
                                   style: AppTextStyle.body.copyWith(
                                     fontSize: 11,
                                   ),
@@ -384,9 +388,12 @@ class MyQueueScreen extends StatelessWidget {
                               mainAxisAlignment: MainAxisAlignment.center,
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text('Add walk-in', style: AppTextStyle.button),
                                 Text(
-                                  'Register visitor',
+                                  l10n.addWalkIn,
+                                  style: AppTextStyle.button,
+                                ),
+                                Text(
+                                  l10n.registerVisitor,
                                   style: AppTextStyle.body.copyWith(
                                     fontSize: 11,
                                   ),
@@ -431,7 +438,7 @@ class MyQueueScreen extends StatelessWidget {
                   size: 20,
                 ),
                 label: Text(
-                  'Add Customer via QR Code',
+                  l10n.addCustomerViaQr,
                   style: AppTextStyle.qrbutton,
                 ),
               ),

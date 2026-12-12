@@ -7,7 +7,8 @@ enum ServiceCategory {
   algeriePoste('poste', 'Algérie Poste'),
   bureau('bureau', 'Bureau'),
   health('health', 'Health'),
-  bank('bank', 'Bank');
+  bank('bank', 'Bank'),
+  other('other', 'Other');
 
   const ServiceCategory(this.id, this.label);
 
@@ -27,6 +28,9 @@ enum ServiceCategory {
     if (v.contains('bank') || v.contains('banque')) {
       return ServiceCategory.bank;
     }
+    if (v.contains('other') || v.contains('autre')) {
+      return ServiceCategory.other;
+    }
     return ServiceCategory.algeriePoste;
   }
 }
@@ -38,9 +42,14 @@ class ServiceModel extends Equatable {
     required this.name,
     required this.organization,
     required this.category,
+    this.providerId = '',
     this.address = '',
+    this.wilaya = '',
+    this.city = '',
+    this.opensAt = '08:00',
     this.closesAt = '17:00',
     this.nowServing = 0,
+    this.completedToday = 0,
     this.waitingCount = 0,
     this.estWaitMinutes = 10,
     this.imageUrl = '',
@@ -48,6 +57,7 @@ class ServiceModel extends Equatable {
     this.isOpen = true,
     this.isQueueActive = true,
     this.openCounters = 1,
+    this.allowWalkIns = true,
     this.hourlyTraffic = const [],
     this.quietestHour = '14:00',
   });
@@ -56,12 +66,17 @@ class ServiceModel extends Equatable {
   final String name;
   final String organization;
   final ServiceCategory category;
+  final String providerId;
   final String address;
+  final String wilaya;
+  final String city;
 
-  /// Closing time, HH:mm.
+  /// Opening and closing times, HH:mm.
+  final String opensAt;
   final String closesAt;
 
   final int nowServing;
+  final int completedToday;
   final int waitingCount;
   final int estWaitMinutes;
   final String imageUrl;
@@ -69,6 +84,7 @@ class ServiceModel extends Equatable {
   final bool isOpen;
   final bool isQueueActive;
   final int openCounters;
+  final bool allowWalkIns;
 
   /// Crowd per hour (0..1); empty if unknown.
   final List<double> hourlyTraffic;
@@ -101,12 +117,18 @@ class ServiceModel extends Equatable {
       id: (map[SchemaKeys.id] ?? '').toString(),
       name: (map[SchemaKeys.name] ?? 'Service').toString(),
       organization: (map[SchemaKeys.organization] ?? '').toString(),
+      providerId: (map[SchemaKeys.providerId] ?? map['provider_id'] ?? '')
+          .toString(),
       category: categoryRaw is ServiceCategory
           ? categoryRaw
           : ServiceCategory.fromString(categoryRaw?.toString()),
       address: (map[SchemaKeys.address] ?? '').toString(),
+      wilaya: (map[SchemaKeys.wilaya] ?? '').toString(),
+      city: (map[SchemaKeys.city] ?? '').toString(),
+      opensAt: (map[SchemaKeys.opensAt] ?? '08:00').toString(),
       closesAt: (map[SchemaKeys.closesAt] ?? '17:00').toString(),
       nowServing: asInt(map[SchemaKeys.nowServing], 0),
+      completedToday: asInt(map[SchemaKeys.completedToday], 0),
       waitingCount: asInt(map[SchemaKeys.waitingCount], 0),
       estWaitMinutes: asInt(map[SchemaKeys.estWaitMinutes], 10),
       imageUrl: (map[SchemaKeys.imageUrl] ?? '').toString(),
@@ -114,6 +136,7 @@ class ServiceModel extends Equatable {
       isOpen: asBool(map['isOpen'], true),
       isQueueActive: asBool(map[SchemaKeys.isQueueActive], true),
       openCounters: asInt(map['openCounters'], 1),
+      allowWalkIns: asBool(map[SchemaKeys.allowWalkIns], true),
       hourlyTraffic: _asDoubleList(map['hourlyTraffic']),
       quietestHour: (map['quietestHour'] ?? '14:00').toString(),
     );
@@ -124,12 +147,17 @@ class ServiceModel extends Equatable {
     SchemaKeys.id: id,
     SchemaKeys.name: name,
     SchemaKeys.organization: organization,
+    if (providerId.isNotEmpty) SchemaKeys.providerId: providerId,
     // 'category' is the label; 'categoryId' is the stable id.
     SchemaKeys.category: category.label,
     'categoryId': category.id,
     SchemaKeys.address: address,
+    if (wilaya.isNotEmpty) SchemaKeys.wilaya: wilaya,
+    if (city.isNotEmpty) SchemaKeys.city: city,
+    SchemaKeys.opensAt: opensAt,
     SchemaKeys.closesAt: closesAt,
     SchemaKeys.nowServing: nowServing,
+    SchemaKeys.completedToday: completedToday,
     SchemaKeys.waitingCount: waitingCount,
     SchemaKeys.estWaitMinutes: estWaitMinutes,
     SchemaKeys.imageUrl: imageUrl,
@@ -137,6 +165,7 @@ class ServiceModel extends Equatable {
     SchemaKeys.isQueueActive: isQueueActive,
     'isOpen': isOpen,
     'openCounters': openCounters,
+    SchemaKeys.allowWalkIns: allowWalkIns,
     'hourlyTraffic': hourlyTraffic,
     'quietestHour': quietestHour,
   };
@@ -150,28 +179,43 @@ class ServiceModel extends Equatable {
 
   ServiceModel copyWith({
     String? name,
+    String? organization,
     ServiceCategory? category,
+    String? address,
+    String? wilaya,
+    String? city,
+    String? opensAt,
+    String? closesAt,
     int? nowServing,
+    int? completedToday,
     int? waitingCount,
     int? estWaitMinutes,
     bool? isOpen,
     bool? isQueueActive,
+    int? openCounters,
+    bool? allowWalkIns,
   }) {
     return ServiceModel(
       id: id,
       name: name ?? this.name,
-      organization: organization,
+      organization: organization ?? this.organization,
       category: category ?? this.category,
-      address: address,
-      closesAt: closesAt,
+      providerId: providerId,
+      address: address ?? this.address,
+      wilaya: wilaya ?? this.wilaya,
+      city: city ?? this.city,
+      opensAt: opensAt ?? this.opensAt,
+      closesAt: closesAt ?? this.closesAt,
       nowServing: nowServing ?? this.nowServing,
+      completedToday: completedToday ?? this.completedToday,
       waitingCount: waitingCount ?? this.waitingCount,
       estWaitMinutes: estWaitMinutes ?? this.estWaitMinutes,
       imageUrl: imageUrl,
       phone: phone,
       isOpen: isOpen ?? this.isOpen,
       isQueueActive: isQueueActive ?? this.isQueueActive,
-      openCounters: openCounters,
+      openCounters: openCounters ?? this.openCounters,
+      allowWalkIns: allowWalkIns ?? this.allowWalkIns,
       hourlyTraffic: hourlyTraffic,
       quietestHour: quietestHour,
     );
@@ -183,9 +227,14 @@ class ServiceModel extends Equatable {
     name,
     organization,
     category,
+    providerId,
     address,
+    wilaya,
+    city,
+    opensAt,
     closesAt,
     nowServing,
+    completedToday,
     waitingCount,
     estWaitMinutes,
     imageUrl,
@@ -193,6 +242,7 @@ class ServiceModel extends Equatable {
     isOpen,
     isQueueActive,
     openCounters,
+    allowWalkIns,
     hourlyTraffic,
     quietestHour,
   ];

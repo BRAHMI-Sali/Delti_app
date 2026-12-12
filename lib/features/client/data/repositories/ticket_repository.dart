@@ -1,68 +1,38 @@
-import 'dart:math' as math;
-
-import 'package:path/path.dart' as p;
-import 'package:sqflite/sqflite.dart';
+﻿import 'dart:math' as math;
 
 import '../../../../core/constants/schema_keys.dart';
+import '../../../../core/database/local_store.dart';
+import '../../../../core/database/sqlite_local_store.dart';
 import '../../../../core/network/api_gateway.dart';
 import '../models/service_model.dart';
 import '../models/ticket_model.dart';
 
-/// Stores tickets in SQLite and syncs with the Flask backend when online.
+/// Stores tickets in the shared local SQLite store and syncs with backend when online.
+/// Uses the same LocalStore/DB as other features (shared local database per device).
 class TicketRepository {
   TicketRepository({
     this.apiGateway,
+    LocalStore? localStore,
     this.databasePath,
-  });
+  }) : _localStore = localStore ??
+            SqliteLocalStore(databasePath: databasePath),
+       _ownsStore = localStore == null;
 
   final ApiGateway? apiGateway;
 
-  /// Custom path, used by tests.
+  /// Custom path, used by tests (creates an isolated SqliteLocalStore).
   final String? databasePath;
 
-  Database? _db;
+  final LocalStore _localStore;
+  final bool _ownsStore;
 
-  static const String tableName = 'tickets';
-
-  Future<Database> get _database async => _db ??= await _openDatabase();
-
-  Future<Database> _openDatabase() async {
-    final path =
-        databasePath ?? p.join(await getDatabasesPath(), _databasePathForApp);
-    return openDatabase(
-      path,
-      version: 1,
-      onCreate: (db, _) => db.execute('''
-        CREATE TABLE $tableName (
-          ${SchemaKeys.id} TEXT PRIMARY KEY,
-          ${SchemaKeys.ticketNumber} INTEGER NOT NULL,
-          ${SchemaKeys.serviceId} TEXT NOT NULL,
-          ${SchemaKeys.serviceName} TEXT NOT NULL,
-          category TEXT NOT NULL DEFAULT '',
-          ${SchemaKeys.queueStatus} TEXT NOT NULL,
-          aheadOfYou INTEGER NOT NULL DEFAULT 0,
-          stillInQueue INTEGER NOT NULL DEFAULT 0,
-          remainingPlaces INTEGER NOT NULL DEFAULT 0,
-          ${SchemaKeys.estWaitMinutes} INTEGER NOT NULL DEFAULT 0,
-          expectedTime TEXT NOT NULL DEFAULT '',
-          ${SchemaKeys.closesAt} TEXT NOT NULL DEFAULT '17:00',
-          notifyMe INTEGER NOT NULL DEFAULT 1,
-          ${SchemaKeys.createdAt} TEXT NOT NULL
-        )
-      '''),
-    );
-  }
-
-  static const String _databasePathForApp = 'delti_tickets.db';
-
-  /// Books a ticket on Flask/Supabase and caches it in SQLite.
+  /// Books a ticket on backend and caches it locally.
   /// Falls back to offline local ticket creation if the server is unreachable.
   Future<TicketModel> bookTicket(
     ServiceModel service, {
     int remainingPlaces = 12,
     String? guestName,
   }) async {
-    final db = await _database;
     final now = DateTime.now();
 
     if (apiGateway != null) {
@@ -82,28 +52,14 @@ class TicketRepository {
             SchemaKeys.closesAt: service.closesAt,
         });
 
-        await db.insert(
-          tableName,
-          remoteTicket.toMap(),
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        await _localStore.upsertTicket(remoteTicket.toMap());
         return remoteTicket;
       } catch (_) {
         // Offline fallback continues below
       }
     }
 
-    final rows = await db.query(
-      tableName,
-      columns: [SchemaKeys.ticketNumber],
-      where: '${SchemaKeys.serviceId} = ?',
-      whereArgs: [service.id],
-      orderBy: '${SchemaKeys.ticketNumber} DESC',
-      limit: 1,
-    );
-    final highestStored = rows.isEmpty
-        ? 0
-        : (rows.first[SchemaKeys.ticketNumber] as num).toInt();
+    final highestStored = await _localStore.getHighestTicketNumber(service.id);
 
     final ticketNumber = math.max(service.nextTicketNumber, highestStored + 1);
     final aheadOfYou = math.max(0, ticketNumber - service.nowServing - 1);
@@ -130,24 +86,16 @@ class TicketRepository {
       createdAt: now,
     );
 
-    await db.insert(
-      tableName,
-      ticket.toMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await _localStore.upsertTicket(ticket.toMap());
     return ticket;
   }
 
-  /// Syncs remote tickets from Flask into SQLite, then returns today's tickets.
+  /// Syncs remote tickets from backend into local store, then returns today's tickets.
   Future<List<TicketModel>> getTodayTickets() async {
     await _syncFromBackend();
-    final db = await _database;
-    final rows = await db.query(
-      tableName,
-      orderBy: '${SchemaKeys.createdAt} DESC',
-    );
+    final rows = await _localStore.getTickets();
     return rows
-        .map(TicketModel.fromMap)
+        .map((e) => TicketModel.fromMap(Map<String, dynamic>.from(e as Map)))
         .where((ticket) => ticket.isToday)
         .toList();
   }
@@ -161,13 +109,9 @@ class TicketRepository {
   /// Cancelled/completed tickets, newest first.
   Future<List<TicketModel>> getHistoryTickets() async {
     await _syncFromBackend();
-    final db = await _database;
-    final rows = await db.query(
-      tableName,
-      orderBy: '${SchemaKeys.createdAt} DESC',
-    );
+    final rows = await _localStore.getTickets();
     return rows
-        .map(TicketModel.fromMap)
+        .map((e) => TicketModel.fromMap(Map<String, dynamic>.from(e as Map)))
         .where((ticket) => !ticket.isInQueue)
         .toList();
   }
@@ -183,7 +127,6 @@ class TicketRepository {
     int estWaitMinutes = 10,
     String closesAt = '17:00',
   }) async {
-    final db = await _database;
     final now = DateTime.now();
     final ticket = TicketModel(
       id: 'tkt_${now.millisecondsSinceEpoch}',
@@ -201,26 +144,17 @@ class TicketRepository {
       notifyMe: true,
       createdAt: now,
     );
-    await db.insert(
-      tableName,
-      ticket.toMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await _localStore.upsertTicket(ticket.toMap());
     return ticket;
   }
 
   Future<TicketModel?> getTicketById(String id) async {
-    final db = await _database;
-    final rows = await db.query(
-      tableName,
-      where: '${SchemaKeys.id} = ?',
-      whereArgs: [id],
-      limit: 1,
-    );
-    return rows.isEmpty ? null : TicketModel.fromMap(rows.first);
+    final row = await _localStore.getTicketById(id);
+    if (row == null) return null;
+    return TicketModel.fromMap(Map<String, dynamic>.from(row as Map));
   }
 
-  /// Cancels the ticket on Flask/Supabase and marks the local row cancelled.
+  /// Cancels the ticket on backend and marks the local row cancelled.
   Future<TicketModel?> cancelTicket(String id) async {
     if (apiGateway != null && !id.startsWith('tkt_')) {
       try {
@@ -230,14 +164,11 @@ class TicketRepository {
       }
     }
 
-    final db = await _database;
-    await db.update(
-      tableName,
-      {SchemaKeys.queueStatus: TicketStatus.cancelled.label},
-      where: '${SchemaKeys.id} = ?',
-      whereArgs: [id],
-    );
-    return getTicketById(id);
+    final existing = await getTicketById(id);
+    if (existing == null) return null;
+    final cancelled = existing.copyWith(queueStatus: TicketStatus.cancelled);
+    await _localStore.upsertTicket(cancelled.toMap());
+    return cancelled;
   }
 
   /// Recalculates position and wait from the counter's nowServing.
@@ -267,57 +198,40 @@ class TicketRepository {
       remainingPlaces: math.max(0, ticket.remainingPlaces - progress),
     );
 
-    final db = await _database;
-    await db.update(
-      tableName,
-      updated.toMap(),
-      where: '${SchemaKeys.id} = ?',
-      whereArgs: [id],
-    );
+    await _localStore.upsertTicket(updated.toMap());
     return updated;
   }
 
   Future<void> setNotifyMe(String id, bool enabled) async {
-    final db = await _database;
-    await db.update(
-      tableName,
-      {'notifyMe': enabled ? 1 : 0},
-      where: '${SchemaKeys.id} = ?',
-      whereArgs: [id],
-    );
+    final ticket = await getTicketById(id);
+    if (ticket == null) return;
+    await _localStore.upsertTicket(ticket.copyWith(notifyMe: enabled).toMap());
   }
 
   /// Permanent delete. Only used for account cleanup.
   Future<void> deleteTicket(String id) async {
-    final db = await _database;
-    await db.delete(tableName, where: '${SchemaKeys.id} = ?', whereArgs: [id]);
+    await _localStore.deleteTicket(id);
   }
 
-  /// Closes the database.
+  /// Closes the underlying store only if this repository created it.
   Future<void> close() async {
-    await _db?.close();
-    _db = null;
+    if (_ownsStore && _localStore is SqliteLocalStore) {
+      await _localStore.close();
+    }
   }
 
   Future<void> _syncFromBackend() async {
     if (apiGateway == null) return;
     try {
       final remoteList = await apiGateway!.fetchMyTickets();
-      final db = await _database;
-      final batch = db.batch();
       for (final raw in remoteList) {
         final model = TicketModel.fromMap(
           Map<String, dynamic>.from(raw as Map),
         );
-        batch.insert(
-          tableName,
-          model.toMap(),
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        await _localStore.upsertTicket(model.toMap());
       }
-      await batch.commit(noResult: true);
     } catch (_) {
-      // Offline: fall back silently to cached SQLite tickets
+      // Offline: fall back silently to cached local tickets
     }
   }
 
@@ -377,3 +291,4 @@ class ScannedTicket {
     );
   }
 }
+

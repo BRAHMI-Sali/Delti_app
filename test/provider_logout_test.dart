@@ -1,4 +1,5 @@
 import 'package:delti_app/features/provider/presentation/screens/provider_service_screen.dart';
+import 'package:delti_app/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -12,6 +13,8 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         routes: {'/login': (_) => const Scaffold(body: Text('LOGIN_SCREEN'))},
         home: ProviderServiceScreen(
           service: {'name': "Poste d'Isser", 'isOpen': true, 'openCounters': 1},

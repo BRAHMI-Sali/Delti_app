@@ -74,7 +74,7 @@ class ServiceBranchCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        service['name'] ?? 'Main Post Office',
+                        (service['name'] ?? '').toString(),
                         style: AppTextStyle.button.copyWith(fontSize: 13.5),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,

@@ -15,13 +15,33 @@ class SchemaKeys {
   static const String organization = 'organization';
   static const String category = 'category';
   static const String address = 'address';
+  static const String wilaya = 'wilaya';
+  static const String city = 'city';
+  static const String providerId = 'providerId';
+  static const String opensAt = 'opensAt';
   static const String closesAt = 'closesAt';
   static const String nowServing = 'nowServing';
+  static const String completedToday = 'completedToday';
   static const String waitingCount = 'waitingCount';
   static const String estWaitMinutes = 'estWaitMinutes';
   static const String imageUrl = 'imageUrl';
   static const String isOpen = 'isOpen';
   static const String isQueueActive = 'isQueueActive';
+  static const String openCounters = 'openCounters';
+  static const String allowWalkIns = 'allowWalkIns';
+
+  // Provider visitors
+  static const String visitorType = 'visitorType';
+  static const String counter = 'counter';
+  static const String actionAt = 'actionAt';
+
+  // Pending sync operations
+  static const String operationType = 'operationType';
+  static const String payload = 'payload';
+  static const String idempotencyKey = 'idempotencyKey';
+  static const String status = 'status';
+  static const String lastAttemptAt = 'lastAttemptAt';
+  static const String errorMessage = 'errorMessage';
 
   // Ticket
   static const String ticketNumber = 'ticketNumber';

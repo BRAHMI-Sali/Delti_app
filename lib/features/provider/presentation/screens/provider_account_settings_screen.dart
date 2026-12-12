@@ -1,21 +1,30 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/constants/app_constants.dart';
+import '../../../../core/screens/delete_account_dialog.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_style.dart';
 import '../../../../core/widgets/app_scaffold.dart';
-import '../../../../core/constants/app_constants.dart';
-import '../../../../core/screens/delete_account_dialog.dart';
+import '../../../../l10n/l10n.dart';
+import '../../../../l10n/local_cubit.dart';
+import '../../../client/data/models/service_model.dart';
+import '../../../client/presentation/logic/client_logic.dart';
 
 class ProviderAccountSettingsScreen extends StatefulWidget {
   final Map service;
   final Map provider;
-  final VoidCallback onSaved;
+  final Future<void> Function(
+    Map<String, dynamic> provider,
+    Map<String, dynamic> service,
+  )
+  onSave;
 
   const ProviderAccountSettingsScreen({
     super.key,
     required this.service,
     required this.provider,
-    required this.onSaved,
+    required this.onSave,
   });
 
   @override
@@ -31,7 +40,11 @@ class _ProviderAccountSettingsScreenState
   late TextEditingController branchCtrl;
   late TextEditingController addressCtrl;
   late TextEditingController cityCtrl;
-  late String selectedWilaya;
+  late String? selectedWilaya;
+  late ServiceCategory selectedCategory;
+  late String opensAt;
+  late String closesAt;
+  bool _isSaving = false;
 
   @override
   void initState() {
@@ -43,10 +56,13 @@ class _ProviderAccountSettingsScreenState
     addressCtrl = TextEditingController(text: widget.service['address'] ?? '');
     cityCtrl = TextEditingController(text: widget.service['city'] ?? '');
 
-    selectedWilaya = widget.service['wilaya'] ?? '16 - Alger';
-    if (!AppConstants.algerianWilayas.contains(selectedWilaya)) {
-      AppConstants.algerianWilayas.insert(0, selectedWilaya);
-    }
+    final storedWilaya = (widget.service['wilaya'] ?? '').toString();
+    selectedWilaya = storedWilaya.isEmpty ? null : storedWilaya;
+    selectedCategory = ServiceCategory.fromString(
+      (widget.service['categoryId'] ?? widget.service['category'])?.toString(),
+    );
+    opensAt = widget.service['opensAt'] ?? '08:00';
+    closesAt = widget.service['closesAt'] ?? '17:00';
   }
 
   @override
@@ -60,69 +76,203 @@ class _ProviderAccountSettingsScreenState
     super.dispose();
   }
 
-  void _save() {
-    widget.provider['fullName'] = nameCtrl.text.trim();
-    widget.provider['email'] = emailCtrl.text.trim();
-    widget.provider['phone'] = phoneCtrl.text.trim();
-    widget.service['name'] = branchCtrl.text.trim();
-    widget.service['address'] = addressCtrl.text.trim();
-    widget.service['city'] = cityCtrl.text.trim();
-    widget.service['wilaya'] = selectedWilaya;
+  Future<void> _save() async {
+    if (_isSaving) return;
+    final l10n = context.l10n;
 
-    widget.onSaved();
-    Navigator.pop(context);
+    if (nameCtrl.text.trim().isEmpty) {
+      _showMessage(l10n.validationNameRequired);
+      return;
+    }
+    if (!emailCtrl.text.contains('@')) {
+      _showMessage(l10n.validationEmailInvalid);
+      return;
+    }
+
+    setState(() => _isSaving = true);
+
+    final providerData = <String, dynamic>{
+      'fullName': nameCtrl.text.trim(),
+      'email': emailCtrl.text.trim(),
+      'phone': phoneCtrl.text.trim(),
+    };
+    final serviceData = <String, dynamic>{
+      'name': branchCtrl.text.trim(),
+      'address': addressCtrl.text.trim(),
+      'city': cityCtrl.text.trim(),
+      if (selectedWilaya != null && selectedWilaya!.isNotEmpty)
+        'wilaya': selectedWilaya,
+      'category': selectedCategory.label,
+      'categoryId': selectedCategory.id,
+      'opensAt': opensAt,
+      'closesAt': closesAt,
+    };
+
+    try {
+      await widget.onSave(providerData, serviceData);
+      if (!mounted) return;
+      _showMessage(l10n.accountUpdated);
+      Navigator.pop(context);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      _showMessage(l10n.errorUpdateFailed);
+    }
+  }
+
+  void _showMessage(String message) {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _pickTime({required bool opening}) async {
+    final l10n = context.l10n;
+    final current = opening ? opensAt : closesAt;
+    final parts = current.split(':');
+    final initial = TimeOfDay(
+      hour: int.tryParse(parts[0]) ?? (opening ? 8 : 17),
+      minute: parts.length > 1 ? (int.tryParse(parts[1]) ?? 0) : 0,
+    );
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: initial,
+      helpText: opening ? l10n.openingTime : l10n.closingTime,
+    );
+    if (picked == null) return;
+    final value =
+        '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+    setState(() {
+      if (opening) {
+        opensAt = value;
+      } else {
+        closesAt = value;
+      }
+    });
   }
 
   void _changePasswordDialog() {
-    final newPassCtrl = TextEditingController();
+    final l10n = context.l10n;
+    final currentCtrl = TextEditingController();
+    final newCtrl = TextEditingController();
+    final confirmCtrl = TextEditingController();
+    String? dialogError;
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text('Change Password', style: AppTextStyle.sectionTitle),
-        content: TextField(
-          controller: newPassCtrl,
-          obscureText: true,
-          decoration: InputDecoration(
-            hintText: 'Enter new password',
-            filled: true,
-            fillColor: AppColors.scaffoldBackground,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: BorderSide.none,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: Text(l10n.changePassword, style: AppTextStyle.sectionTitle),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _dialogField(l10n.currentPassword, currentCtrl),
+              const SizedBox(height: 10),
+              _dialogField(l10n.newPassword, newCtrl),
+              const SizedBox(height: 10),
+              _dialogField(l10n.confirmNewPassword, confirmCtrl),
+              if (dialogError != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  dialogError!,
+                  style: const TextStyle(
+                    color: AppColors.secondaryColor,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(l10n.cancel, style: AppTextStyle.body),
             ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text('Cancel', style: AppTextStyle.button),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primaryColor,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primaryColor,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
               ),
+              onPressed: () async {
+                if (currentCtrl.text.trim().isEmpty ||
+                    newCtrl.text.trim().isEmpty) {
+                  setDialogState(() => dialogError = l10n.passwordRequired);
+                  return;
+                }
+                if (newCtrl.text.length < 6) {
+                  setDialogState(() => dialogError = l10n.passwordTooShort);
+                  return;
+                }
+                if (newCtrl.text != confirmCtrl.text) {
+                  setDialogState(() => dialogError = l10n.passwordMismatch);
+                  return;
+                }
+
+                // Reuses the existing auth password-change mechanism. The
+                // password is never written to local storage. Loading the
+                // client session first gives the shared mechanism access to
+                // the signed-in provider's auth token, without changing auth.
+                await ClientLogic.loadClient();
+                final error = await ClientLogic.changePassword(
+                  currentPassword: currentCtrl.text,
+                  newPassword: newCtrl.text,
+                  confirmPassword: confirmCtrl.text,
+                );
+                if (!dialogContext.mounted) return;
+                if (error != null) {
+                  setDialogState(() => dialogError = error);
+                  return;
+                }
+                Navigator.pop(dialogContext);
+                if (!mounted) return;
+                _showMessage(l10n.passwordUpdated);
+              },
+              child: Text(l10n.update, style: AppTextStyle.button),
             ),
-            onPressed: () {
-              if (newPassCtrl.text.trim().isNotEmpty) {
-                widget.provider['password'] = newPassCtrl.text.trim();
-                widget.onSaved();
-              }
-              Navigator.pop(ctx);
-            },
-            child: Text('Update', style: AppTextStyle.button),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
+  Widget _dialogField(String hint, TextEditingController controller) {
+    return TextField(
+      controller: controller,
+      obscureText: true,
+      decoration: InputDecoration(
+        hintText: hint,
+        hintStyle: AppTextStyle.body,
+        filled: true,
+        fillColor: AppColors.scaffoldBackground,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide.none,
+        ),
+      ),
+    );
+  }
+
+  String _categoryLabel(BuildContext context, ServiceCategory category) {
+    final l10n = context.l10n;
+    return switch (category) {
+      ServiceCategory.algeriePoste => l10n.categoryAlgeriePoste,
+      ServiceCategory.bureau => l10n.categoryBureau,
+      ServiceCategory.health => l10n.categoryHealth,
+      ServiceCategory.bank => l10n.categoryBank,
+      ServiceCategory.other => l10n.categoryOther,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return AppScaffold(
       body: SingleChildScrollView(
         child: Column(
@@ -150,7 +300,7 @@ class _ProviderAccountSettingsScreenState
                     ),
                   ),
                   const Spacer(),
-                  Text('Account Settings', style: AppTextStyle.brandTitle),
+                  Text(l10n.accountSettings, style: AppTextStyle.brandTitle),
                   const Spacer(),
                   const SizedBox(width: 40),
                 ],
@@ -202,57 +352,61 @@ class _ProviderAccountSettingsScreenState
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Branch & Manager Information',
+                        l10n.branchManagerInfo,
                         style: AppTextStyle.sectionTitle,
                       ),
                       const SizedBox(height: 14),
-                      _field('Manager Name', Icons.person_outline, nameCtrl),
+                      _field(l10n.managerName, Icons.person_outline, nameCtrl),
                       const SizedBox(height: 12),
-                      _field('Email Address', Icons.mail_outline, emailCtrl),
+                      _field(l10n.emailAddress, Icons.mail_outline, emailCtrl),
                       const SizedBox(height: 12),
                       _field(
-                        'Phone Number (optional)',
+                        l10n.phoneOptional,
                         Icons.phone_outlined,
                         phoneCtrl,
                       ),
                       const SizedBox(height: 12),
                       _field(
-                        'Branch Name',
+                        l10n.branchName,
                         Icons.storefront_outlined,
                         branchCtrl,
                       ),
                       const SizedBox(height: 12),
                       _field(
-                        'Address',
+                        l10n.address,
                         Icons.location_on_outlined,
                         addressCtrl,
                       ),
                       const SizedBox(height: 12),
-                      _field('City', Icons.location_city_outlined, cityCtrl),
+                      _field(l10n.city, Icons.location_city_outlined, cityCtrl),
                       const SizedBox(height: 12),
                       Text(
-                        'Wilaya',
+                        l10n.wilaya,
                         style: AppTextStyle.button.copyWith(fontSize: 13),
                       ),
                       const SizedBox(height: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        decoration: BoxDecoration(
-                          color: AppColors.scaffoldBackground,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
+                      _dropdownContainer(
                         child: DropdownButton<String>(
                           value: selectedWilaya,
                           isExpanded: true,
                           underline: const SizedBox(),
-                          items: AppConstants.algerianWilayas
-                              .map(
-                                (w) => DropdownMenuItem(
-                                  value: w,
-                                  child: Text(w, style: AppTextStyle.body),
-                                ),
-                              )
-                              .toList(),
+                          hint: Text(l10n.wilaya, style: AppTextStyle.body),
+                          items:
+                              <String>[
+                                    ...AppConstants.algerianWilayas,
+                                    if (selectedWilaya != null &&
+                                        !AppConstants.algerianWilayas.contains(
+                                          selectedWilaya,
+                                        ))
+                                      selectedWilaya!,
+                                  ]
+                                  .map(
+                                    (w) => DropdownMenuItem(
+                                      value: w,
+                                      child: Text(w, style: AppTextStyle.body),
+                                    ),
+                                  )
+                                  .toList(),
                           onChanged: (val) {
                             if (val != null) {
                               setState(() => selectedWilaya = val);
@@ -260,8 +414,121 @@ class _ProviderAccountSettingsScreenState
                           },
                         ),
                       ),
+                      const SizedBox(height: 12),
+                      Text(
+                        l10n.category,
+                        style: AppTextStyle.button.copyWith(fontSize: 13),
+                      ),
+                      const SizedBox(height: 6),
+                      _dropdownContainer(
+                        child: DropdownButton<ServiceCategory>(
+                          value: selectedCategory,
+                          isExpanded: true,
+                          underline: const SizedBox(),
+                          items: ServiceCategory.values
+                              .map(
+                                (category) => DropdownMenuItem(
+                                  value: category,
+                                  child: Text(
+                                    _categoryLabel(context, category),
+                                    style: AppTextStyle.body,
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (val) {
+                            if (val != null) {
+                              setState(() => selectedCategory = val);
+                            }
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      _timeField(
+                        l10n.openingTime,
+                        Icons.schedule_rounded,
+                        opensAt,
+                        () => _pickTime(opening: true),
+                      ),
+                      const SizedBox(height: 12),
+                      _timeField(
+                        l10n.closingTime,
+                        Icons.schedule_outlined,
+                        closesAt,
+                        () => _pickTime(opening: false),
+                      ),
                     ],
                   ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+
+            // Language Card
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 14),
+              child: Card(
+                color: Colors.white,
+                elevation: 1,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                child: BlocBuilder<LocaleCubit, LocaleState>(
+                  builder: (context, localeState) {
+                    final current =
+                        localeState.locale?.languageCode ?? 'system';
+                    return ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 4,
+                      ),
+                      leading: CircleAvatar(
+                        radius: 19,
+                        backgroundColor: AppColors.decorativeColor1,
+                        child: const Icon(
+                          Icons.translate_rounded,
+                          size: 20,
+                          color: AppColors.secondaryColor,
+                        ),
+                      ),
+                      title: Text(
+                        l10n.language,
+                        style: AppTextStyle.sectionTitle.copyWith(fontSize: 15),
+                      ),
+                      subtitle: Text(
+                        _languageName(context, localeState.locale),
+                        style: AppTextStyle.body.copyWith(fontSize: 12),
+                      ),
+                      trailing: DropdownButton<String>(
+                        value: current,
+                        underline: const SizedBox(),
+                        items: [
+                          DropdownMenuItem(
+                            value: 'system',
+                            child: Text(l10n.languageSystem),
+                          ),
+                          DropdownMenuItem(
+                            value: 'en',
+                            child: Text(l10n.languageEnglish),
+                          ),
+                          DropdownMenuItem(
+                            value: 'fr',
+                            child: Text(l10n.languageFrench),
+                          ),
+                          DropdownMenuItem(
+                            value: 'ar',
+                            child: Text(l10n.languageArabic),
+                          ),
+                        ],
+                        onChanged: (value) {
+                          if (value == null) return;
+                          context.read<LocaleCubit>().setLocale(
+                            value == 'system' ? null : Locale(value),
+                          );
+                        },
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
@@ -292,11 +559,11 @@ class _ProviderAccountSettingsScreenState
                     ),
                   ),
                   title: Text(
-                    'Change Password',
+                    l10n.changePassword,
                     style: AppTextStyle.sectionTitle.copyWith(fontSize: 15),
                   ),
                   subtitle: Text(
-                    'Update your login password',
+                    l10n.updateLoginPassword,
                     style: AppTextStyle.body.copyWith(fontSize: 12),
                   ),
                   trailing: const Icon(
@@ -314,7 +581,7 @@ class _ProviderAccountSettingsScreenState
               width: double.infinity,
               height: 52,
               child: ElevatedButton(
-                onPressed: _save,
+                onPressed: _isSaving ? null : _save,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primaryColor,
                   elevation: 1,
@@ -322,7 +589,10 @@ class _ProviderAccountSettingsScreenState
                     borderRadius: BorderRadius.circular(26),
                   ),
                 ),
-                child: Text('Save Changes', style: AppTextStyle.sectionTitle),
+                child: Text(
+                  _isSaving ? l10n.saving : l10n.saveChanges,
+                  style: AppTextStyle.sectionTitle,
+                ),
               ),
             ),
             const SizedBox(height: 10),
@@ -357,7 +627,7 @@ class _ProviderAccountSettingsScreenState
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      'Delete Account',
+                      l10n.deleteAccount,
                       style: AppTextStyle.sectionTitle.copyWith(
                         color: AppColors.secondaryColor,
                       ),
@@ -370,6 +640,66 @@ class _ProviderAccountSettingsScreenState
           ],
         ),
       ),
+    );
+  }
+
+  String _languageName(BuildContext context, Locale? locale) {
+    final l10n = context.l10n;
+    if (locale == null) return l10n.languageSystem;
+    return switch (locale.languageCode) {
+      'fr' => l10n.languageFrench,
+      'ar' => l10n.languageArabic,
+      _ => l10n.languageEnglish,
+    };
+  }
+
+  Widget _dropdownContainer({required Widget child}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      decoration: BoxDecoration(
+        color: AppColors.scaffoldBackground,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: child,
+    );
+  }
+
+  Widget _timeField(
+    String label,
+    IconData icon,
+    String value,
+    VoidCallback onTap,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: AppTextStyle.button.copyWith(fontSize: 13)),
+        const SizedBox(height: 6),
+        InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+            decoration: BoxDecoration(
+              color: AppColors.scaffoldBackground,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              children: [
+                Icon(icon, size: 20, color: AppColors.secondaryColor),
+                const SizedBox(width: 12),
+                Text(value, style: AppTextStyle.body),
+                const Spacer(),
+                const Icon(
+                  Icons.edit_calendar_outlined,
+                  size: 18,
+                  color: AppColors.secondaryColor,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 

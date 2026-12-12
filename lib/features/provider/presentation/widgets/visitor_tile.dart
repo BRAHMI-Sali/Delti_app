@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_style.dart';
+import '../../../../l10n/l10n.dart';
 
 class VisitorTile extends StatelessWidget {
   final Map visitor;
@@ -17,10 +18,17 @@ class VisitorTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final bool isWaiting = visitor['status'] == 'Waiting';
     final bool isServed = visitor['status'] == 'Served';
     final String type = visitor['type'] ?? 'App';
     final String time = visitor['actionTime'] ?? '--:--';
+    final String typeLabel = switch (type) {
+      'Walk-in' => l10n.typeWalkIn,
+      'QR' => l10n.typeQr,
+      'App' => l10n.typeApp,
+      _ => type,
+    };
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
@@ -46,7 +54,7 @@ class VisitorTile extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text(
-                    'Ticket',
+                    l10n.ticket,
                     style: AppTextStyle.body.copyWith(fontSize: 11),
                   ),
                   Text(
@@ -78,7 +86,7 @@ class VisitorTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    visitor['name'] ?? 'Visitor',
+                    visitor['name'] ?? l10n.visitorFallback,
                     style: AppTextStyle.sectionTitle.copyWith(fontSize: 15),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -96,7 +104,7 @@ class VisitorTile extends StatelessWidget {
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
-                          type,
+                          typeLabel,
                           style: AppTextStyle.body.copyWith(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
@@ -109,11 +117,11 @@ class VisitorTile extends StatelessWidget {
                         child: Text(
                           isWaiting
                               ? (position == 1
-                                    ? 'Up next'
-                                    : '#$position in line')
+                                    ? l10n.upNext
+                                    : l10n.positionInLine(position))
                               : (isServed
-                                    ? 'Served at $time'
-                                    : 'Skipped at $time'),
+                                    ? l10n.servedAt(time)
+                                    : l10n.skippedAt(time)),
                           style: AppTextStyle.body.copyWith(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
