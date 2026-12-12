@@ -1,0 +1,230 @@
+{
+  "@@locale": "fr",
+  "appName": "Delti",
+  "navMyQueue": "Ma file",
+  "navVisitors": "Visiteurs",
+  "navMyService": "Mon service",
+  "cancel": "Annuler",
+  "update": "Mettre ? jour",
+  "saveChanges": "Enregistrer",
+  "saving": "Enregistrement...",
+  "deleteAccount": "Supprimer le compte",
+  "changePassword": "Changer le mot de passe",
+  "retry": "R?essayer",
+  "open": "Ouvert",
+  "closed": "Ferm?",
+  "myQueueTitle": "Ma file d'attente",
+  "closesAt": "Ferme ? {time}",
+  "@closesAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "branchClosed": "Agence ferm?e",
+  "queueIsActive": "File active",
+  "queueIsPaused": "File en pause",
+  "suspendQueue": "Suspendre la file",
+  "resumeQueue": "Reprendre la file",
+  "nowServing": "En cours",
+  "waiting": "en attente",
+  "inService": "En service",
+  "completedToday": "Termin?s aujourd'hui",
+  "next": "Suivant",
+  "callNextSubtitle": "Appeler le prochain visiteur",
+  "skip": "Passer",
+  "markAbsent": "Marquer absent",
+  "addWalkIn": "Ajouter visiteur",
+  "registerVisitor": "Inscrire un visiteur",
+  "addCustomerViaQr": "Ajouter un client via QR",
+  "queueVisitors": "Visiteurs de la file",
+  "servedToday": "Servis aujourd'hui",
+  "skippedToday": "Pass?s aujourd'hui",
+  "waitingTab": "En attente ({count})",
+  "@waitingTab": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "historyTab": "Historique ({count})",
+  "@historyTab": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noVisitorsWaiting": "Aucun visiteur en attente",
+  "noVisitorHistoryYet": "Aucun historique pour l'instant",
+  "ticket": "Ticket",
+  "upNext": "? suivre",
+  "positionInLine": "N?{position} dans la file",
+  "@positionInLine": {
+    "placeholders": {
+      "position": {
+        "type": "int"
+      }
+    }
+  },
+  "servedAt": "Servi ? {time}",
+  "@servedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "skippedAt": "Pass? ? {time}",
+  "@skippedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "visitorFallback": "Visiteur",
+  "typeWalkIn": "Sur place",
+  "typeQr": "QR",
+  "typeApp": "App",
+  "registerWalkInTitle": "Inscrire un visiteur",
+  "walkInSubtitle": "Cr?er un ticket pour un visiteur sur place.",
+  "visitorNameOptional": "Nom du visiteur (optionnel)",
+  "issueTicket": "Cr?er le ticket",
+  "branchQrTitle": "Code QR de l'agence",
+  "branchQrSubtitle": "Faites scanner ce code pour rejoindre la file.",
+  "branchId": "ID agence : {id}",
+  "@branchId": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "simulateScan": "Simuler un scan",
+  "qrClient": "Client QR",
+  "walkInGuest": "Visiteur sur place",
+  "qrGuest": "Invit? QR",
+  "accountSettings": "Param?tres du compte",
+  "manageBranchSubtitle": "G?rer l'agence et le responsable",
+  "queueCounters": "File et guichets",
+  "countersStatus": "{counters} guichets ? {status}",
+  "@countersStatus": {
+    "placeholders": {
+      "counters": {
+        "type": "int"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "closingHours": "Heure de fermeture",
+  "closingHoursSubtitle": "Ferme ? {time}",
+  "@closingHoursSubtitle": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "privacyTerms": "Confidentialit? et conditions",
+  "privacySubtitle": "Votre vie priv?e compte",
+  "logOut": "Se d?connecter",
+  "avgService": "Dur?e moy.\npar visiteur",
+  "servedTodayLabel": "Visiteurs servis\naujourd'hui",
+  "minutesShort": "{minutes} min",
+  "@minutesShort": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "queueCountersTitle": "File et guichets",
+  "activeCounters": "Guichets actifs",
+  "walkInVisitors": "Visiteurs sur place",
+  "closeQueueNow": "Fermer la file",
+  "reopenQueue": "Rouvrir la file",
+  "branchManagerInfo": "Infos agence et responsable",
+  "managerName": "Nom du responsable",
+  "emailAddress": "Adresse e-mail",
+  "phoneOptional": "T?l?phone (optionnel)",
+  "branchName": "Nom de l'agence",
+  "address": "Adresse",
+  "city": "Ville",
+  "municipality": "Commune",
+  "municipalityHint": "Choisir une commune",
+  "wilaya": "Wilaya",
+  "category": "Cat?gorie",
+  "categoryAlgeriePoste": "Alg?rie Poste",
+  "categoryBureau": "Bureau",
+  "categoryHealth": "Sant?",
+  "categoryBank": "Banque",
+  "categoryOther": "Autre",
+  "openingTime": "Heure d'ouverture",
+  "closingTime": "Heure de fermeture",
+  "updateLoginPassword": "Mettre ? jour le mot de passe",
+  "currentPassword": "Mot de passe actuel",
+  "newPassword": "Nouveau mot de passe",
+  "confirmNewPassword": "Confirmer le mot de passe",
+  "passwordUpdated": "Mot de passe mis ? jour !",
+  "accountUpdated": "Compte mis ? jour avec succ?s !",
+  "validationNameRequired": "Le nom complet est requis",
+  "validationEmailInvalid": "Veuillez saisir un e-mail valide",
+  "passwordRequired": "Tous les champs sont requis",
+  "passwordTooShort": "Le mot de passe doit contenir au moins 6 caract?res",
+  "passwordMismatch": "Les mots de passe ne correspondent pas",
+  "language": "Langue",
+  "languageEnglish": "Anglais",
+  "languageFrench": "Fran?ais",
+  "languageArabic": "Arabe",
+  "languageSystem": "Par d?faut du syst?me",
+  "errorNotProvider": "Ce compte n'est pas un compte prestataire.",
+  "errorMissingService": "Aucune agence n'est li?e ? ce compte. Compl?tez l'inscription ou ajoutez une agence.",
+  "errorBranchClosed": "L'agence est ferm?e. Rouvrez-la d'abord depuis les param?tres.",
+  "errorQueuePaused": "La file est en pause. Reprenez-la avant d'appeler un visiteur.",
+  "errorQueueClosed": "La file est ferm?e ou en pause. Impossible d'ajouter un visiteur.",
+  "errorUpdateFailed": "Impossible d'enregistrer. Veuillez r?essayer.",
+  "errorLoad": "Impossible de charger le compte prestataire.",
+  "errorUnknown": "Une erreur s'est produite. Veuillez r?essayer.",
+  "noticeAccountUpdated": "Compte mis ? jour.",
+  "noticeQueueUpdated": "File mise ? jour.",
+  "noticeVisitorAdded": "Visiteur ajout? ? la file.",
+  "noticeVisitorServed": "Visiteur servi.",
+  "noticeVisitorSkipped": "Visiteur pass?.",
+  "providerProfile": "Profil prestataire",
+  "providerName": "Responsable",
+  "providerPhone": "T?l?phone",
+  "linkedBranch": "Agence li?e",
+  "role": "R?le",
+  "providerRole": "Prestataire",
+  "noBranch": "Aucune agence li?e",
+  "deleteAccountQuestion": "Supprimer le compte ?",
+  "confirmPasswordTitle": "Confirmer le mot de passe",
+  "deleteAccountPrompt": "Saisissez votre mot de passe pour supprimer d?finitivement votre compte Delti.",
+  "deleteAccountProviderWarning": "Voulez-vous vraiment supprimer votre compte ? Les d?tails de l'agence et la file active seront supprim?s d?finitivement.",
+  "deleteAccountClientWarning": "Voulez-vous vraiment supprimer votre compte ? Vos tickets actifs et votre historique seront supprim?s d?finitivement.",
+  "yesContinue": "Oui, continuer",
+  "deletePermanently": "Supprimer d?finitivement",
+  "enterPassword": "Saisissez votre mot de passe",
+  "enterPasswordRequired": "Veuillez saisir votre mot de passe",
+  "accountDeleted": "Votre compte a ?t? supprim?.",
+  "noticeSyncCompleted": "Synchronisation termin?e.",
+  "syncOnline": "En ligne - synchronis?",
+  "syncOffline": "Hors ligne - donn?es en cache",
+  "syncPending": "En attente - changements ? synchroniser",
+  "syncFailed": "?chec de synchro - action requise",
+  "syncNow": "Synchroniser",
+  "pendingChanges": "{count, plural, =0{Aucun changement en attente} =1{1 changement en attente} other{{count} changements en attente}}",
+  "@pendingChanges": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "qrDemoNotice": "Code QR pr?t. Le scan n?cessite l'endpoint d'inscription du serveur."
+}

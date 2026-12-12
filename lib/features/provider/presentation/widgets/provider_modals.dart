@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_style.dart';
+import '../../../../l10n/l10n.dart';
 
 void showWalkInModal(BuildContext context, Function(String) onAdd) {
   final controller = TextEditingController();
@@ -14,6 +16,7 @@ void showWalkInModal(BuildContext context, Function(String) onAdd) {
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
     builder: (ctx) {
+      final l10n = ctx.l10n;
       return Padding(
         padding: EdgeInsets.fromLTRB(
           20,
@@ -25,17 +28,14 @@ void showWalkInModal(BuildContext context, Function(String) onAdd) {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Register Walk-in Visitor', style: AppTextStyle.sectionTitle),
+            Text(l10n.registerWalkInTitle, style: AppTextStyle.sectionTitle),
             const SizedBox(height: 6),
-            Text(
-              'Issue an instant ticket for an on-site visitor.',
-              style: AppTextStyle.body,
-            ),
+            Text(l10n.walkInSubtitle, style: AppTextStyle.body),
             const SizedBox(height: 14),
             TextField(
               controller: controller,
               decoration: InputDecoration(
-                hintText: 'Visitor name (optional)',
+                hintText: l10n.visitorNameOptional,
                 filled: true,
                 fillColor: AppColors.scaffoldBackground,
                 border: OutlineInputBorder(
@@ -59,7 +59,7 @@ void showWalkInModal(BuildContext context, Function(String) onAdd) {
                   onAdd(controller.text.trim());
                   Navigator.pop(ctx);
                 },
-                child: Text('Issue Ticket', style: AppTextStyle.sectionTitle),
+                child: Text(l10n.issueTicket, style: AppTextStyle.sectionTitle),
               ),
             ),
           ],
@@ -81,16 +81,17 @@ void showQrEnrollmentModal(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
     builder: (ctx) {
+      final l10n = ctx.l10n;
       return Padding(
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Branch QR Code', style: AppTextStyle.sectionTitle),
+            Text(l10n.branchQrTitle, style: AppTextStyle.sectionTitle),
             const SizedBox(height: 4),
             Text(
-              'Let customers scan this QR code to join your queue.',
+              l10n.branchQrSubtitle,
               style: AppTextStyle.body.copyWith(fontSize: 12.5),
             ),
             const SizedBox(height: 16),
@@ -112,16 +113,45 @@ void showQrEnrollmentModal(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(18),
                     ),
-                    child: const Icon(
-                      Icons.qr_code_2_rounded,
-                      size: 110,
-                      color: AppColors.secondaryColor,
+                    child: Builder(
+                      builder: (_) {
+                        final serviceId = (service['id'] ?? '').toString().trim();
+                        final serviceName = (service['name'] ?? '').toString().trim();
+                        final organization = (service['organization'] ?? service['category'] ?? '').toString().trim();
+                        // Stable branch QR payload (one per service/branch).
+                        final qrData =
+                            'delti://branch?serviceId=${Uri.encodeComponent(serviceId)}'
+                            '&name=${Uri.encodeComponent(serviceName)}'
+                            '&org=${Uri.encodeComponent(organization)}';
+                        return QrImageView(
+                          data: qrData,
+                          version: QrVersions.auto,
+                          size: 110,
+                          backgroundColor: Colors.white,
+                          eyeStyle: const QrEyeStyle(
+                            eyeShape: QrEyeShape.square,
+                            color: AppColors.secondaryColor,
+                          ),
+                          dataModuleStyle: const QrDataModuleStyle(
+                            dataModuleShape: QrDataModuleShape.square,
+                            color: AppColors.secondaryColor,
+                          ),
+                        );
+                      },
                     ),
                   ),
                   const SizedBox(height: 12),
-                  Text(
-                    'Branch ID: ${(service['id'] ?? '').toString().toUpperCase()}',
-                    style: AppTextStyle.button.copyWith(fontSize: 13),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Text(
+                      l10n.branchId(
+                        (service['id'] ?? '').toString().toUpperCase(),
+                      ),
+                      style: AppTextStyle.button.copyWith(fontSize: 13),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                    ),
                   ),
                 ],
               ),
@@ -141,11 +171,11 @@ void showQrEnrollmentModal(
                   ),
                 ),
                 onPressed: () {
-                  onAddQr('QR Guest');
+                  onAddQr(l10n.qrGuest);
                   Navigator.pop(ctx);
                 },
                 child: Text(
-                  'Simulate Customer Scan',
+                  l10n.simulateScan,
                   style: AppTextStyle.sectionTitle,
                 ),
               ),
