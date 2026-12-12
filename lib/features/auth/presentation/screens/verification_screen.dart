@@ -20,23 +20,45 @@ class _VerificationScreenState extends State<VerificationScreen> {
   final _code = TextEditingController();
   final _focus = FocusNode();
   Timer? _timer;
-  int _seconds = 42;
+  int _seconds = 60;
   String? _error;
+  bool _resending = false;
+  String? _info;
 
   @override
   void initState() {
     super.initState();
-    _startTimer();
     _code.addListener(() => setState(() => _error = null));
   }
 
-  void _startTimer() {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Initialize cooldown once from route args / cubit state.
+    if (_timer != null) return;
+    final args = ModalRoute.of(context)?.settings.arguments;
+    int initial = 60;
+    if (args is Map && args['cooldownSeconds'] is num) {
+      initial = (args['cooldownSeconds'] as num).toInt();
+    } else {
+      final st = context.read<AuthCubit>().state;
+      if (st is AuthOtpRequired) initial = st.cooldownSeconds;
+    }
+    _startTimer(seconds: initial);
+  }
+
+  void _startTimer({int seconds = 60}) {
     _timer?.cancel();
-    setState(() => _seconds = 42);
+    setState(() => _seconds = seconds < 0 ? 0 : seconds);
+    if (_seconds == 0) return;
     _timer = Timer.periodic(const Duration(seconds: 1), (t) {
       if (!mounted) return;
-      setState(() => _seconds = _seconds > 0 ? _seconds - 1 : 0);
-      if (_seconds == 0) t.cancel();
+      if (_seconds <= 1) {
+        t.cancel();
+        setState(() => _seconds = 0);
+      } else {
+        setState(() => _seconds -= 1);
+      }
     });
   }
 
@@ -66,16 +88,17 @@ class _VerificationScreenState extends State<VerificationScreen> {
   }
 
   Future<void> _resend(String email) async {
-    if (_seconds > 0) return;
-    _code.clear();
-    _startTimer();
+    if (_seconds > 0 || _resending) return;
+    setState(() {
+      _resending = true;
+      _error = null;
+      _info = null;
+    });
     await context.read<AuthCubit>().resendOtp(email: email);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('A new verification code was sent to your email'),
-      ),
-    );
+    // If resend failed, cubit emits AuthError and listener will show it.
+    // If it succeeded, listener resets timer and shows success.
+    setState(() => _resending = false);
   }
 
   @override
@@ -95,7 +118,29 @@ class _VerificationScreenState extends State<VerificationScreen> {
             (_) => false,
           );
         } else if (state is AuthError) {
-          setState(() => _error = state.message);
+          setState(() {
+            _error = state.message;
+            _resending = false;
+          });
+        } else if (state is AuthOtpResent) {
+          _code.clear();
+          _startTimer(seconds: state.cooldownSeconds);
+          setState(() {
+            _error = null;
+            _resending = false;
+            _info = state.message ?? 'A new verification code was sent to your email';
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(_info!)),
+          );
+        } else if (state is AuthOtpRequired) {
+          // Handles case where register() emits again while already on this screen.
+          if (_timer == null || _seconds == 0) {
+            _startTimer(seconds: state.cooldownSeconds);
+          }
+          if (state.message != null && state.message!.isNotEmpty) {
+            setState(() => _info = state.message);
+          }
         }
       },
       builder: (context, state) {
@@ -195,30 +240,18 @@ class _VerificationScreenState extends State<VerificationScreen> {
                 const SizedBox(height: 14),
                 Center(
                   child: GestureDetector(
-                    onTap: () => _resend(email),
+                    onTap: (isLoading || _resending || _seconds > 0) ? null : () => _resend(email),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          Icons.refresh_rounded,
-                          size: 14,
-                          color: _seconds == 0
-                              ? AppColors.navy
-                              : AppColors.muted,
-                        ),
+                        Icon(Icons.refresh_rounded, size: 14, color: (_seconds == 0 && !_resending && !isLoading) ? AppColors.navy : AppColors.muted),
                         const SizedBox(width: 4),
                         Text(
-                          _seconds == 0
-                              ? 'Resend code'
-                              : 'Resend code in 0:${_seconds.toString().padLeft(2, '0')}',
+                          _resending ? 'Sending code...' : _seconds == 0 ? 'Resend code' : 'Resend code in 0:',
                           style: TextStyle(
                             fontSize: 12,
-                            color: _seconds == 0
-                                ? AppColors.navy
-                                : AppColors.muted,
-                            fontWeight: _seconds == 0
-                                ? FontWeight.w700
-                                : FontWeight.w400,
+                            color: (_seconds == 0 && !_resending && !isLoading) ? AppColors.navy : AppColors.muted,
+                            fontWeight: (_seconds == 0 && !_resending) ? FontWeight.w700 : FontWeight.w400,
                           ),
                         ),
                       ],

@@ -5,6 +5,7 @@ import '../../../../core/constants/app_constants.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_style.dart';
 import '../../../../core/widgets/auth_widgets.dart';
+import '../../../client/data/models/service_model.dart';
 import '../../data/models/user_model.dart';
 import '../../logic/auth_cubit.dart';
 import '../../logic/auth_state.dart';
@@ -210,6 +211,25 @@ class _SignUpScreenState extends State<SignUpScreen> {
           phone: _phone.text.trim(),
           password: _password.text,
           role: _isProvider ? UserRole.provider : UserRole.client,
+          providerService: _isProvider
+              ? ServiceModel(
+                  id: '',
+                  name: _serviceName.text.trim(),
+                  organization: _selectedCategory,
+                  category: ServiceCategory.fromString(_selectedCategory),
+                  address: _address.text.trim(),
+                  wilaya: _selectedWilaya,
+                  opensAt: _opensAt,
+                  closesAt: _closesAt,
+                  isOpen: true,
+                  isQueueActive: true,
+                  nowServing: 0,
+                  completedToday: 0,
+                  waitingCount: 0,
+                  openCounters: 1,
+                  allowWalkIns: true,
+                )
+              : null,
         );
   }
 
@@ -257,6 +277,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
             arguments: {
               'email': state.email,
               'isProvider': _isProvider,
+              'cooldownSeconds': state.cooldownSeconds,
+              'message': state.message,
             },
           );
         } else if (state is Authenticated) {

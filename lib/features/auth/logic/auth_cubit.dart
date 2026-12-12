@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../client/presentation/logic/client_logic.dart';
+import '../../client/data/models/service_model.dart';
 import '../data/models/user_model.dart';
 import '../data/repositories/auth_repository.dart';
 import 'auth_state.dart';
@@ -11,6 +12,7 @@ class AuthCubit extends Cubit<AuthState> {
         super(const AuthInitial());
 
   final AuthRepository _authRepository;
+  UserModel? _pendingUser;
 
   Future<void> _syncClientSession(UserModel user) async {
     await ClientLogic.setSession(
@@ -66,22 +68,36 @@ class AuthCubit extends Cubit<AuthState> {
     required String phone,
     required String password,
     UserRole role = UserRole.client,
+    ServiceModel? providerService,
   }) async {
     emit(const AuthLoading());
     try {
-      final user = await _authRepository.register(
+      final response = await _authRepository.register(
         fullName: fullName,
         email: email,
         phone: phone,
         password: password,
         role: role,
+        providerService: providerService,
       );
-      if (user.token.isNotEmpty) {
-        await _syncClientSession(user);
-        emit(Authenticated(user));
-      } else {
-        emit(AuthOtpRequired(email: email.trim(), pendingUser: user));
-      }
+      final pendingUser = UserModel(
+        id: '',
+        fullName: fullName.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        role: role,
+        service: providerService,
+        serviceId: providerService?.id.isNotEmpty == true ? providerService!.id : null,
+      );
+      _pendingUser = pendingUser;
+      emit(
+        AuthOtpRequired(
+          email: email.trim(),
+          pendingUser: pendingUser,
+          message: (response['message'] ?? 'Verification code sent to your email.').toString(),
+          cooldownSeconds: (response['cooldownSeconds'] as num?)?.toInt() ?? 60,
+        ),
+      );
     } catch (e) {
       emit(AuthError(_cleanError(e)));
     }
@@ -94,10 +110,28 @@ class AuthCubit extends Cubit<AuthState> {
   }) async {
     emit(const AuthLoading());
     try {
-      final user = await _authRepository.verifyOtp(
+      final verifiedUser = await _authRepository.verifyOtp(
         email: email,
         code: code,
       );
+      final pendingUser = _pendingUser;
+      final user = pendingUser == null
+          ? verifiedUser
+          : verifiedUser.copyWith(
+              fullName: verifiedUser.fullName.isNotEmpty
+                  ? verifiedUser.fullName
+                  : pendingUser.fullName,
+              email: verifiedUser.email.isNotEmpty
+                  ? verifiedUser.email
+                  : pendingUser.email,
+              phone: verifiedUser.phone.isNotEmpty
+                  ? verifiedUser.phone
+                  : pendingUser.phone,
+              role: pendingUser.role,
+              serviceId: verifiedUser.serviceId ?? pendingUser.serviceId,
+              service: verifiedUser.service ?? pendingUser.service,
+            );
+      _pendingUser = null;
       await _syncClientSession(user);
       emit(Authenticated(user));
     } catch (e) {
@@ -108,7 +142,14 @@ class AuthCubit extends Cubit<AuthState> {
   /// Requests a new OTP code email for [email].
   Future<void> resendOtp({required String email}) async {
     try {
-      await _authRepository.resendOtp(email: email);
+      final response = await _authRepository.resendOtp(email: email);
+      emit(
+        AuthOtpResent(
+          email: email.trim(),
+          message: (response['message'] ?? 'A new verification code was sent.').toString(),
+          cooldownSeconds: (response['cooldownSeconds'] as num?)?.toInt() ?? 60,
+        ),
+      );
     } catch (e) {
       emit(AuthError(_cleanError(e)));
     }
@@ -116,6 +157,7 @@ class AuthCubit extends Cubit<AuthState> {
 
   /// Signs out and clears stored credentials.
   Future<void> logout() async {
+    _pendingUser = null;
     await _authRepository.logout();
     await ClientLogic.logout();
     emit(const Unauthenticated());

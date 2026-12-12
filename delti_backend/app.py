@@ -4,6 +4,7 @@ import smtplib
 import json
 import urllib.request
 import urllib.error
+import hashlib
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 
@@ -28,14 +29,208 @@ if not SUPABASE_URL or not SUPABASE_KEY:
 
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
-# Temporary in-memory store for pending email verifications:
-# email -> {"code": "123456", "expires": datetime, "user_data": {...}}
-PENDING_OTPS: dict[str, dict] = {}
+# Persistent pending verification store (Supabase table: pending_verifications).
+# Fallback is used only when the table is unavailable (local/dev safety).
+PENDING_OTPS_FALLBACK: dict[str, dict] = {}
+OTP_EXPIRES_MINUTES = 5
+OTP_RESEND_COOLDOWN_SECONDS = 60
+OTP_MAX_ATTEMPTS = 5
+PENDING_VERIFICATIONS_TABLE = "pending_verifications"
 
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _utcnow_iso() -> str:
+    return _utcnow().isoformat()
+
+
+def _normalize_email(value: str | None) -> str:
+    return (value or "").strip().lower()
+
+
+def _hash_otp(email: str, code: str) -> str:
+    raw = f"{email}:{code}:{JWT_SECRET}".encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _parse_iso_dt(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except Exception:
+        return None
+
+
+def _safe_json_user_data(value):
+    if isinstance(value, dict):
+        return value
+    if isinstance(value, str):
+        try:
+            parsed = json.loads(value)
+            return parsed if isinstance(parsed, dict) else {}
+        except Exception:
+            return {}
+    return {}
+
+
+def _pending_row_from_fallback(email: str) -> dict | None:
+    row = PENDING_OTPS_FALLBACK.get(email)
+    if not row:
+        return None
+    return {
+        "email": email,
+        "code_hash": row.get("code_hash"),
+        "expires_at": row.get("expires_at"),
+        "user_data": row.get("user_data") or {},
+        "attempts": int(row.get("attempts") or 0),
+        "last_sent_at": row.get("last_sent_at"),
+        "created_at": row.get("created_at"),
+        "updated_at": row.get("updated_at"),
+    }
+
+
+def _save_pending_row(row: dict) -> None:
+    payload = {
+        "email": row["email"],
+        "code_hash": row["code_hash"],
+        "expires_at": row["expires_at"],
+        "user_data": row.get("user_data") or {},
+        "attempts": int(row.get("attempts") or 0),
+        "last_sent_at": row.get("last_sent_at"),
+        "created_at": row.get("created_at"),
+        "updated_at": row.get("updated_at"),
+    }
+    try:
+        # Upsert by email (persistent across restarts).
+        supabase.table(PENDING_VERIFICATIONS_TABLE).upsert(payload, on_conflict="email").execute()
+        # Keep fallback in sync for the current process too.
+        PENDING_OTPS_FALLBACK[row["email"]] = payload
+    except Exception:
+        # Safe local fallback if the table is not created yet.
+        PENDING_OTPS_FALLBACK[row["email"]] = payload
+
+
+def _get_pending_row(email: str) -> dict | None:
+    try:
+        res = (
+            supabase.table(PENDING_VERIFICATIONS_TABLE)
+            .select("*")
+            .eq("email", email)
+            .limit(1)
+            .execute()
+        )
+        if res.data:
+            row = res.data[0]
+            row["user_data"] = _safe_json_user_data(row.get("user_data"))
+            row["attempts"] = int(row.get("attempts") or 0)
+            PENDING_OTPS_FALLBACK[email] = row
+            return row
+    except Exception:
+        pass
+    return _pending_row_from_fallback(email)
+
+
+def _delete_pending_row(email: str) -> None:
+    try:
+        supabase.table(PENDING_VERIFICATIONS_TABLE).delete().eq("email", email).execute()
+    except Exception:
+        pass
+    PENDING_OTPS_FALLBACK.pop(email, None)
+
+
+def _validate_email_format(email: str) -> bool:
+    # Simple, practical validation (not RFC-perfect).
+    if "@" not in email or email.startswith("@") or email.endswith("@"):
+        return False
+    local, _, domain = email.partition("@")
+    return bool(local) and "." in domain and " " not in email
+
+
+def _sanitize_service_payload(service: dict | None) -> dict | None:
+    if not isinstance(service, dict):
+        return None
+    name = str(service.get("name") or "").strip()
+    if not name:
+        return None
+    payload = {
+        "name": name,
+        "organization": str(service.get("organization") or service.get("category") or "Other").strip() or "Other",
+        "category": str(service.get("category") or "other").strip().lower() or "other",
+        "wilaya": str(service.get("wilaya") or "").strip(),
+        "address": str(service.get("address") or service.get("location") or "").strip(),
+        "opens_at": str(service.get("opensAt") or service.get("opens_at") or "08:00").strip() or "08:00",
+        "closes_at": str(service.get("closesAt") or service.get("closes_at") or "17:00").strip() or "17:00",
+        "is_open": bool(service.get("isOpen", service.get("is_open", True))),
+        "is_queue_active": bool(service.get("isQueueActive", service.get("is_queue_active", True))),
+        "now_serving": int(service.get("nowServing", service.get("now_serving", 0)) or 0),
+        "waiting_count": int(service.get("waitingCount", service.get("waiting_count", 0)) or 0),
+        "est_wait_minutes": int(service.get("estWaitMinutes", service.get("est_wait_minutes", 0)) or 0),
+        "open_counters": int(service.get("openCounters", service.get("open_counters", 1)) or 1),
+        "allow_walk_ins": bool(service.get("allowWalkIns", service.get("allow_walk_ins", True))),
+    }
+    return payload
+
+
+def _create_service_for_provider(user_id: str, service_payload: dict) -> dict | None:
+    payload = dict(service_payload)
+    # Try common schema variants without breaking existing DBs.
+    candidates = [
+        {**payload, "provider_id": str(user_id)},
+        {**payload, "user_id": str(user_id)},
+        payload,
+    ]
+    last_error = None
+    for candidate in candidates:
+        try:
+            res = supabase.table("services").insert(candidate).execute()
+            if res.data:
+                return res.data[0]
+        except Exception as e:
+            last_error = e
+            continue
+    if last_error:
+        raise last_error
+    return None
+
+
+def _link_provider_to_service(user_id: str, service_id: str) -> dict | None:
+    # Try to persist service link on the user row if the column exists.
+    for field in ("service_id",):
+        try:
+            res = (
+                supabase.table("users")
+                .update({field: str(service_id)})
+                .eq("id", str(user_id))
+                .execute()
+            )
+            if res.data:
+                return res.data[0]
+        except Exception:
+            continue
+    return None
+
+
+def _fetch_service_by_id(service_id: str | None) -> dict | None:
+    if not service_id:
+        return None
+    try:
+        res = supabase.table("services").select("*").eq("id", str(service_id)).limit(1).execute()
+        if res.data:
+            return res.data[0]
+    except Exception:
+        return None
+    return None
+
 
 def send_otp_email(to_email: str, code: str) -> None:
     """
@@ -55,7 +250,7 @@ def send_otp_email(to_email: str, code: str) -> None:
     text_body = (
         f"Welcome to Delti!\n\n"
         f"Your 6-digit verification code is: {code}\n"
-        f"This code expires in 10 minutes.\n\n"
+        f"This code expires in {OTP_EXPIRES_MINUTES} minutes.\n\n"
         f"If you did not create a Delti account, you can safely ignore this email."
     )
 
@@ -243,115 +438,245 @@ def health():
 # Auth & OTP Routes
 # ---------------------------------------------------------------------------
 
+def _cooldown_seconds_remaining(row: dict) -> int:
+    last_sent = _parse_iso_dt(row.get("last_sent_at"))
+    if not last_sent:
+        return 0
+    elapsed = (_utcnow() - last_sent).total_seconds()
+    remaining = int(OTP_RESEND_COOLDOWN_SECONDS - elapsed)
+    return max(0, remaining)
+
+
 @app.route("/auth/register", methods=["POST"])
 def register():
-    data = request.get_json() or {}
+    data = request.get_json(silent=True) or {}
     full_name = (data.get("fullName") or "").strip()
-    email = (data.get("email") or "").strip().lower()
+    email = _normalize_email(data.get("email"))
     phone = (data.get("phone") or "").strip()
     password = data.get("password") or ""
     role = (data.get("role") or "client").strip().lower()
+    service_payload = _sanitize_service_payload(data.get("service")) if role == "provider" else None
 
     if not full_name or not email or not password:
         return jsonify({"message": "Full name, email, and password are required"}), 400
+    if not _validate_email_format(email):
+        return jsonify({"message": "Please enter a valid email address"}), 400
+    if len(password) < 6:
+        return jsonify({"message": "Password must be at least 6 characters"}), 400
+    if role not in ("client", "provider"):
+        return jsonify({"message": "Invalid account type"}), 400
+    if role == "provider" and not service_payload:
+        return jsonify({"message": "Provider service details are required"}), 400
 
-    existing = supabase.table("users").select("id").eq("email", email).execute()
+    existing = supabase.table("users").select("id").eq("email", email).limit(1).execute()
     if existing.data:
-        return jsonify({"message": "An account with this email already exists"}), 409
+        return jsonify({"message": "An account with this email already exists. Please log in."}), 409
+
+    existing_pending = _get_pending_row(email)
+    cooldown = _cooldown_seconds_remaining(existing_pending) if existing_pending else 0
+    if existing_pending and cooldown > 0:
+        return jsonify({
+            "message": f"Please wait {cooldown} seconds before requesting another code.",
+            "retryAfterSeconds": cooldown,
+        }), 429
 
     code = f"{random.randint(0, 999999):06d}"
-    PENDING_OTPS[email] = {
-        "code": code,
-        "expires": datetime.now(timezone.utc) + timedelta(minutes=10),
+    now = _utcnow()
+    pending_row = {
+        "email": email,
+        "code_hash": _hash_otp(email, code),
+        "expires_at": (now + timedelta(minutes=OTP_EXPIRES_MINUTES)).isoformat(),
         "user_data": {
             "fullName": full_name,
             "email": email,
             "phone": phone,
-            "password": password,
+            "password_hash": generate_password_hash(password),
             "role": role,
+            "service": service_payload,
         },
+        "attempts": 0,
+        "last_sent_at": now.isoformat(),
+        "created_at": (existing_pending or {}).get("created_at") or now.isoformat(),
+        "updated_at": now.isoformat(),
     }
 
     try:
         send_otp_email(email, code)
     except Exception as e:
-        return jsonify({"message": f"Failed to send verification email: {e}"}), 500
+        app.logger.warning("OTP send failed for %s: %s", email, e)
+        return jsonify({"message": "We couldn't send the verification email. Please try again."}), 502
 
-    # Empty token signals Flutter's AuthCubit to navigate to VerificationScreen
+    _save_pending_row(pending_row)
+
     return jsonify({
-        "token": "",
-        "user": {
-            "id": "",
-            "fullName": full_name,
-            "email": email,
-            "phone": phone,
-            "role": role,
-        },
-        "message": "Verification code sent to your email",
+        "message": "Verification code sent to your email.",
+        "email": email,
+        "expiresInMinutes": OTP_EXPIRES_MINUTES,
+        "cooldownSeconds": OTP_RESEND_COOLDOWN_SECONDS,
     }), 200
 
 
 @app.route("/auth/resend-otp", methods=["POST"])
 def resend_otp():
-    data = request.get_json() or {}
-    email = (data.get("email") or "").strip().lower()
+    data = request.get_json(silent=True) or {}
+    email = _normalize_email(data.get("email"))
 
-    pending = PENDING_OTPS.get(email)
+    if not email:
+        return jsonify({"message": "Email is required"}), 400
+
+    pending = _get_pending_row(email)
     if not pending:
-        return jsonify({"message": "No pending registration found. Please sign up again."}), 404
+        return jsonify({"message": "No pending registration found for this email. Please sign up again."}), 404
+
+    # If the account was already verified/created, do not keep resending codes.
+    existing = supabase.table("users").select("id").eq("email", email).limit(1).execute()
+    if existing.data:
+        _delete_pending_row(email)
+        return jsonify({"message": "This email is already registered. Please log in."}), 409
+
+    cooldown = _cooldown_seconds_remaining(pending)
+    if cooldown > 0:
+        return jsonify({
+            "message": f"Please wait {cooldown} seconds before requesting another code.",
+            "retryAfterSeconds": cooldown,
+        }), 429
 
     code = f"{random.randint(0, 999999):06d}"
-    pending["code"] = code
-    pending["expires"] = datetime.now(timezone.utc) + timedelta(minutes=10)
+    now = _utcnow()
+    pending["code_hash"] = _hash_otp(email, code)
+    pending["expires_at"] = (now + timedelta(minutes=OTP_EXPIRES_MINUTES)).isoformat()
+    pending["attempts"] = 0
+    pending["last_sent_at"] = now.isoformat()
+    pending["updated_at"] = now.isoformat()
+    pending["user_data"] = _safe_json_user_data(pending.get("user_data"))
 
     try:
         send_otp_email(email, code)
     except Exception as e:
-        return jsonify({"message": f"Failed to resend verification email: {e}"}), 500
+        app.logger.warning("OTP resend failed for %s: %s", email, e)
+        return jsonify({"message": "We couldn't resend the verification email. Please try again."}), 502
 
-    return jsonify({"message": "A new verification code was sent"}), 200
+    _save_pending_row(pending)
+    return jsonify({
+        "message": "A new verification code was sent to your email.",
+        "cooldownSeconds": OTP_RESEND_COOLDOWN_SECONDS,
+        "expiresInMinutes": OTP_EXPIRES_MINUTES,
+    }), 200
 
 
 @app.route("/auth/verify-otp", methods=["POST"])
 def verify_otp():
-    data = request.get_json() or {}
-    email = (data.get("email") or "").strip().lower()
+    data = request.get_json(silent=True) or {}
+    email = _normalize_email(data.get("email"))
     otp = str(data.get("otp") or data.get("code") or "").strip()
 
-    pending = PENDING_OTPS.get(email)
+    if not email or not otp:
+        return jsonify({"message": "Email and verification code are required"}), 400
+
+    pending = _get_pending_row(email)
     if not pending:
-        return jsonify({"message": "No verification request found. Please sign up again."}), 400
-    if datetime.now(timezone.utc) > pending["expires"]:
-        return jsonify({"message": "Verification code expired. Tap Resend code."}), 400
-    if pending["code"] != otp:
-        return jsonify({"message": "Invalid verification code"}), 400
+        return jsonify({"message": "No verification request found for this email. Please sign up again."}), 404
 
-    user_data = pending["user_data"]
-    hashed_pw = generate_password_hash(user_data["password"])
+    expires_at = _parse_iso_dt(pending.get("expires_at"))
+    if not expires_at or _utcnow() > expires_at:
+        # Keep row so user can resend a new code without re-registering.
+        return jsonify({"message": "This verification code has expired. Please request a new code."}), 400
 
-    existing = supabase.table("users").select("id").eq("email", email).execute()
+    attempts = int(pending.get("attempts") or 0)
+    if attempts >= OTP_MAX_ATTEMPTS:
+        return jsonify({"message": "Too many incorrect attempts. Please request a new code."}), 429
+
+    if pending.get("code_hash") != _hash_otp(email, otp):
+        pending["attempts"] = attempts + 1
+        pending["updated_at"] = _utcnow_iso()
+        _save_pending_row(pending)
+        remaining = max(0, OTP_MAX_ATTEMPTS - pending["attempts"])
+        return jsonify({
+            "message": "Invalid verification code.",
+            "remainingAttempts": remaining,
+        }), 400
+
+    user_data = _safe_json_user_data(pending.get("user_data"))
+    full_name = (user_data.get("fullName") or "").strip()
+    phone = (user_data.get("phone") or "").strip()
+    role = (user_data.get("role") or "client").strip().lower()
+    service_payload = _sanitize_service_payload(user_data.get("service")) if role == "provider" else None
+    hashed_pw = user_data.get("password_hash") or ""
+    # Backward compatibility for any old pending rows that stored plaintext password.
+    if not hashed_pw and user_data.get("password"):
+        hashed_pw = generate_password_hash(str(user_data.get("password")))
+
+    if not full_name or not hashed_pw:
+        return jsonify({"message": "Registration data is incomplete. Please sign up again."}), 400
+
+    existing = supabase.table("users").select("*").eq("email", email).limit(1).execute()
     if existing.data:
-        PENDING_OTPS.pop(email, None)
-        return jsonify({"message": "An account with this email already exists"}), 409
-
-    res = supabase.table("users").insert({
-        "full_name": user_data["fullName"],
-        "email": user_data["email"],
-        "phone": user_data["phone"],
+        _delete_pending_row(email)
+        return jsonify({"message": "This email is already registered. Please log in."}), 409
+    insert_payload = {
+        "full_name": full_name,
+        "email": email,
+        "phone": phone,
         "password_hash": hashed_pw,
-        "role": user_data["role"],
-    }).execute()
+        "role": role,
+    }
+
+    try:
+        res = supabase.table("users").insert(insert_payload).execute()
+    except Exception as e:
+        # Handle unique constraint/race safely.
+        msg = str(e).lower()
+        if "duplicate" in msg or "unique" in msg:
+            _delete_pending_row(email)
+            return jsonify({"message": "This email is already registered. Please log in."}), 409
+        app.logger.exception("User creation failed during OTP verification")
+        return jsonify({"message": "Could not create your account. Please try again."}), 500
 
     if not res.data:
-        return jsonify({"message": "Failed to create user account"}), 500
+        return jsonify({"message": "Could not create your account. Please try again."}), 500
 
-    PENDING_OTPS.pop(email, None)
     created_user = res.data[0]
+    service_row = None
+    if role == "provider" and service_payload:
+        try:
+            service_row = _create_service_for_provider(str(created_user["id"]), service_payload)
+            if service_row and service_row.get("id"):
+                linked = _link_provider_to_service(str(created_user["id"]), str(service_row["id"]))
+                if linked:
+                    created_user = linked
+                else:
+                    created_user["service_id"] = service_row.get("id")
+        except Exception:
+            app.logger.exception("Provider service creation/link failed for user %s", created_user.get("id"))
+            # Keep the account (already verified) but report a clear follow-up issue.
+            _delete_pending_row(email)
+            token = create_jwt_token(created_user["id"], created_user.get("role", "client"))
+            user_payload = serialize_user(created_user)
+            if service_row:
+                user_payload["serviceId"] = str(service_row.get("id"))
+                user_payload["service"] = serialize_service(service_row)
+            return jsonify({
+                "token": token,
+                "user": user_payload,
+                "message": "Account created, but the service profile could not be linked. Please contact support or retry profile setup.",
+            }), 201
+
+    _delete_pending_row(email)
     token = create_jwt_token(created_user["id"], created_user.get("role", "client"))
+
+    user_payload = serialize_user(created_user)
+    if service_row:
+        user_payload["serviceId"] = str(service_row.get("id"))
+        user_payload["service"] = serialize_service(service_row)
+    elif created_user.get("service_id"):
+        svc = _fetch_service_by_id(created_user.get("service_id"))
+        if svc:
+            user_payload["serviceId"] = str(svc.get("id"))
+            user_payload["service"] = serialize_service(svc)
 
     return jsonify({
         "token": token,
-        "user": serialize_user(created_user),
+        "user": user_payload,
     }), 201
 
 @app.route("/auth/me", methods=["GET"])
