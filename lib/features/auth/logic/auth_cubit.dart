@@ -31,11 +31,18 @@ class AuthCubit extends Cubit<AuthState> {
   Future<void> checkSession() async {
     emit(const AuthLoading());
     try {
-      final user = await _authRepository.restoreSession();
+      final storedUser = await _authRepository.restoreSession();
+      if (storedUser == null) {
+        emit(const Unauthenticated());
+        return;
+      }
+
+      final user = await _authRepository.validateProviderSession(storedUser);
       if (user != null) {
         await _syncClientSession(user);
         emit(Authenticated(user));
       } else {
+        await ClientLogic.logout();
         emit(const Unauthenticated());
       }
     } catch (_) {
@@ -152,6 +159,19 @@ class AuthCubit extends Cubit<AuthState> {
       );
     } catch (e) {
       emit(AuthError(_cleanError(e)));
+    }
+  }
+
+  /// Permanently deletes the account and clears local credentials.
+  Future<String?> deleteAccount({required String password}) async {
+    try {
+      await _authRepository.deleteAccount(password: password);
+      _pendingUser = null;
+      await ClientLogic.logout();
+      emit(const Unauthenticated());
+      return null;
+    } catch (e) {
+      return _cleanError(e);
     }
   }
 

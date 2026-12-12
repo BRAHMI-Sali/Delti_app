@@ -763,6 +763,66 @@ def login():
     }), 200
 
 
+@app.route("/auth/account", methods=["DELETE"])
+def delete_account():
+    """Permanently delete the authenticated user and related branch/ticket data."""
+    current, err = get_auth_user(required=True)
+    if err:
+        return err
+
+    data = request.get_json(silent=True) or {}
+    password = data.get("password") or ""
+    if not password:
+        return jsonify({"message": "Please enter your password"}), 400
+
+    stored_hash = current.get("password_hash") or current.get("password") or ""
+    if not stored_hash or not check_password_hash(stored_hash, password):
+        return jsonify({"message": "Password is incorrect"}), 400
+
+    user_id = str(current["id"])
+    role = str(current.get("role") or "client").lower()
+
+    try:
+        if role == "provider":
+            service_id = current.get("service_id")
+            if not service_id:
+                try:
+                    svc_res = supabase.table("services").select("id").eq("provider_id", user_id).limit(1).execute()
+                    if not svc_res.data:
+                        svc_res = supabase.table("services").select("id").eq("user_id", user_id).limit(1).execute()
+                    if svc_res.data:
+                        service_id = str(svc_res.data[0]["id"])
+                except Exception:
+                    pass
+
+            if service_id:
+                try:
+                    supabase.table("tickets").delete().eq("service_id", str(service_id)).execute()
+                except Exception:
+                    pass
+                try:
+                    supabase.table("services").delete().eq("id", str(service_id)).execute()
+                except Exception:
+                    pass
+        else:
+            try:
+                supabase.table("tickets").delete().eq("user_id", user_id).execute()
+            except Exception:
+                pass
+
+        try:
+            supabase.table("pending_verifications").delete().eq("email", str(current.get("email") or "").lower()).execute()
+        except Exception:
+            pass
+
+        supabase.table("users").delete().eq("id", user_id).execute()
+    except Exception:
+        app.logger.exception("Account deletion failed for user %s", user_id)
+        return jsonify({"message": "Could not delete account. Please try again."}), 500
+
+    return jsonify({"message": "Account deleted successfully"}), 200
+
+
 @app.route("/auth/change-password", methods=["POST"])
 def change_password():
     current, err = get_auth_user(required=True)

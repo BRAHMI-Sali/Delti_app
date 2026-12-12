@@ -5,6 +5,8 @@ import '../theme/app_text_style.dart';
 import '../widgets/app_confirm_dialog.dart';
 import '../../l10n/l10n.dart';
 import '../../routes.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../features/auth/logic/auth_cubit.dart';
 
 class DeleteAccountDialog extends StatefulWidget {
   final bool isProvider;
@@ -34,7 +36,7 @@ class _DeleteAccountDialogState extends State<DeleteAccountDialog> {
     super.dispose();
   }
 
-  void _handleConfirm() {
+  Future<void> _handleConfirm() async {
     final l10n = context.l10n;
     if (!_isConfirmedStep) {
       setState(() {
@@ -47,6 +49,17 @@ class _DeleteAccountDialogState extends State<DeleteAccountDialog> {
       setState(() {
         _errorMessage = l10n.enterPasswordRequired;
       });
+      return;
+    }
+
+    setState(() => _errorMessage = null);
+    final error = await context.read<AuthCubit>().deleteAccount(
+      password: _passwordController.text,
+    );
+    if (!mounted) return;
+
+    if (error != null) {
+      setState(() => _errorMessage = error);
       return;
     }
 

@@ -60,6 +60,12 @@ class DioApiGateway implements ApiGateway {
   }
 
   @override
+  Future<Map<String, dynamic>> deleteAccount({required String password}) async {
+    final res = await _dio.delete('/auth/account', data: {'password': password});
+    return Map<String, dynamic>.from(res.data as Map);
+  }
+
+  @override
   Future<List> fetchServices() async {
     final res = await _dio.get('/services');
     return List.from(res.data as List);

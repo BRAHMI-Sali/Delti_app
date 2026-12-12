@@ -37,6 +37,11 @@ abstract class ApiGateway {
   /// POST /auth/verify. Verifies OTP code.
   Future verifyOtp({required String email, required String code});
 
+  /// DELETE /auth/account. Permanently deletes the authenticated account.
+  Future<Map<String, dynamic>> deleteAccount({required String password}) async {
+    throw UnimplementedError('Account deletion is not supported');
+  }
+
   /// PATCH /services/:id/queue. Used by Sondous's provider queue controls.
   Future updateQueue({
     required String serviceId,

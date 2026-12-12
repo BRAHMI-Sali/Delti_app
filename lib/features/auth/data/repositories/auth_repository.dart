@@ -23,6 +23,34 @@ class AuthRepository {
     return (user.id.isEmpty && user.email.isEmpty) ? null : user;
   }
 
+  /// Validates that a restored provider session still has a linked service.
+  /// Used on app startup to prevent entering ProviderHome with stale cached data.
+  Future<UserModel?> validateProviderSession(UserModel user) async {
+    if (!user.isProvider) return user;
+    try {
+      final response = await _apiGateway.fetchProviderAccount();
+      final service = response['service'];
+      if (service is! Map || service.isEmpty) {
+        await _sessionStorage.clearSession();
+        return null;
+      }
+      final merged = UserModel.fromMap({
+        ...response,
+        'token': user.token,
+        'role': 'provider',
+      });
+      await _sessionStorage.saveSession(merged.toMap());
+      return merged;
+    } on DioException {
+      // Stale provider sessions must not keep opening a broken ProviderHome.
+      await _sessionStorage.clearSession();
+      return null;
+    } catch (_) {
+      await _sessionStorage.clearSession();
+      return null;
+    }
+  }
+
   /// Authenticates an existing user and persists their session.
   Future<UserModel> login({
     required String email,
@@ -102,6 +130,16 @@ class AuthRepository {
       return <String, dynamic>{'message': response?.toString() ?? ''};
     } on DioException catch (e) {
       throw Exception(_extractErrorMessage(e, 'Could not resend code'));
+    }
+  }
+
+  /// Permanently deletes the account on the backend, then clears local session data.
+  Future<void> deleteAccount({required String password}) async {
+    try {
+      await _apiGateway.deleteAccount(password: password);
+      await _sessionStorage.clearSession();
+    } on DioException catch (e) {
+      throw Exception(_extractErrorMessage(e, 'Could not delete account'));
     }
   }
 
