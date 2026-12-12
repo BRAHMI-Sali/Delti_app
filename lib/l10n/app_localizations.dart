@@ -616,7 +616,7 @@ abstract class AppLocalizations {
   /// No description provided for @categoryAlgeriePoste.
   ///
   /// In en, this message translates to:
-  /// **'Alg\u00e9rie Poste'**
+  /// **'AlgÃ©rie Poste'**
   String get categoryAlgeriePoste;
 
   /// No description provided for @categoryBureau.

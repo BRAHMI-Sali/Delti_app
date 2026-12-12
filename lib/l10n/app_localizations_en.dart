@@ -290,7 +290,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get category => 'Category';
 
   @override
-  String get categoryAlgeriePoste => 'Alg\u00e9rie Poste';
+  String get categoryAlgeriePoste => 'AlgÃ©rie Poste';
 
   @override
   String get categoryBureau => 'Bureau';
