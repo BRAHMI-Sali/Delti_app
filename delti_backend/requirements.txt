@@ -1,0 +1,7 @@
+
+Flask
+Flask-Cors
+PyJWT
+python-dotenv
+supabase
+gunicorn
