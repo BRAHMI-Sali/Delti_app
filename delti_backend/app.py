@@ -54,10 +54,18 @@ def send_otp_email(to_email: str, code: str) -> None:
         f"If you did not create a Delti account, you can safely ignore this email."
     )
 
-    with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as server:
-        server.starttls()
-        server.login(smtp_user, smtp_pass)
-        server.send_message(msg)
+    # Port 465 uses implicit SSL. Port 587 uses STARTTLS.
+    if smtp_port == 465:
+        with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=20) as server:
+            server.login(smtp_user, smtp_pass)
+            server.send_message(msg)
+    else:
+        with smtplib.SMTP(smtp_host, smtp_port, timeout=20) as server:
+            server.ehlo()
+            server.starttls()
+            server.ehlo()
+            server.login(smtp_user, smtp_pass)
+            server.send_message(msg)
 
 
 def create_jwt_token(user_id: str, role: str) -> str:
