@@ -438,6 +438,27 @@ def health():
 # Auth & OTP Routes
 # ---------------------------------------------------------------------------
 
+def _email_error_tag(error: Exception) -> str:
+    """Short, secret-free tag describing why the OTP email failed."""
+    msg = str(error)
+    low = msg.lower()
+    if "resend api error" in low or "resend api returned" in low:
+        for token in msg.replace(":", " ").split():
+            if token.isdigit():
+                return f"resend {token}"
+        return "resend"
+    if "brevo api error" in low or "brevo api returned" in low:
+        for token in msg.replace(":", " ").split():
+            if token.isdigit():
+                return f"brevo {token}"
+        return "brevo"
+    if "must be set" in low or "not set" in low:
+        return "email not configured"
+    if isinstance(error, OSError) or "network is unreachable" in low or "timed out" in low or "connection" in low:
+        return "smtp unreachable"
+    return "smtp"
+
+
 def _cooldown_seconds_remaining(row: dict) -> int:
     last_sent = _parse_iso_dt(row.get("last_sent_at"))
     if not last_sent:
@@ -504,7 +525,7 @@ def register():
         send_otp_email(email, code)
     except Exception as e:
         app.logger.warning("OTP send failed for %s: %s", email, e)
-        return jsonify({"message": "We couldn't send the verification email. Please try again."}), 502
+        return jsonify({"message": f"We couldn't send the verification email ({_email_error_tag(e)}). Please try again."}), 502
 
     _save_pending_row(pending_row)
 
@@ -554,7 +575,7 @@ def resend_otp():
         send_otp_email(email, code)
     except Exception as e:
         app.logger.warning("OTP resend failed for %s: %s", email, e)
-        return jsonify({"message": "We couldn't resend the verification email. Please try again."}), 502
+        return jsonify({"message": f"We couldn't resend the verification email ({_email_error_tag(e)}). Please try again."}), 502
 
     _save_pending_row(pending)
     return jsonify({
