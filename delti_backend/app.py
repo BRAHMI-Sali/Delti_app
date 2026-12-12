@@ -1,6 +1,9 @@
 import os
 import random
 import smtplib
+import json
+import urllib.request
+import urllib.error
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 
@@ -35,24 +38,97 @@ PENDING_OTPS: dict[str, dict] = {}
 # ---------------------------------------------------------------------------
 
 def send_otp_email(to_email: str, code: str) -> None:
+    """
+    Send OTP by HTTPS email API (recommended on Render) or SMTP fallback.
+    Supported env options:
+      - Brevo:  BREVO_API_KEY, BREVO_SENDER_EMAIL, BREVO_SENDER_NAME (optional)
+      - Resend: RESEND_API_KEY, RESEND_FROM
+      - SMTP:   SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASS
+    """
+    brevo_api_key = os.getenv("BREVO_API_KEY")
+    brevo_sender_email = os.getenv("BREVO_SENDER_EMAIL")
+    brevo_sender_name = os.getenv("BREVO_SENDER_NAME", "Delti")
+    resend_api_key = os.getenv("RESEND_API_KEY")
+    resend_from = os.getenv("RESEND_FROM")
+
+    subject = f"{code} is your Delti verification code"
+    text_body = (
+        f"Welcome to Delti!\n\n"
+        f"Your 6-digit verification code is: {code}\n"
+        f"This code expires in 10 minutes.\n\n"
+        f"If you did not create a Delti account, you can safely ignore this email."
+    )
+
+    # Preferred on Render: HTTPS email APIs (no SMTP port blocking issues)
+    if brevo_api_key:
+        if not brevo_sender_email:
+            raise RuntimeError("BREVO_SENDER_EMAIL must be set when using BREVO_API_KEY")
+        payload = {
+            "sender": {"name": brevo_sender_name, "email": brevo_sender_email},
+            "to": [{"email": to_email}],
+            "subject": subject,
+            "textContent": text_body,
+        }
+        req = urllib.request.Request(
+            "https://api.brevo.com/v3/smtp/email",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "api-key": brevo_api_key,
+                "Content-Type": "application/json",
+                "accept": "application/json",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                if resp.status < 200 or resp.status >= 300:
+                    raise RuntimeError(f"Brevo API returned status {resp.status}")
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode("utf-8", errors="ignore")
+            raise RuntimeError(f"Brevo API error {e.code}: {detail[:300]}")
+        return
+
+    if resend_api_key:
+        if not resend_from:
+            raise RuntimeError("RESEND_FROM must be set when using RESEND_API_KEY")
+        payload = {
+            "from": resend_from,
+            "to": [to_email],
+            "subject": subject,
+            "text": text_body,
+        }
+        req = urllib.request.Request(
+            "https://api.resend.com/emails",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {resend_api_key}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                # 2xx means accepted
+                if resp.status < 200 or resp.status >= 300:
+                    raise RuntimeError(f"Resend API returned status {resp.status}")
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode("utf-8", errors="ignore")
+            raise RuntimeError(f"Resend API error {e.code}: {detail[:300]}")
+        return
+
     smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com")
     smtp_port = int(os.getenv("SMTP_PORT", "587"))
     smtp_user = os.getenv("SMTP_USER")
     smtp_pass = os.getenv("SMTP_PASS")
 
     if not smtp_user or not smtp_pass:
-        raise RuntimeError("SMTP_USER and SMTP_PASS must be set in .env")
+        raise RuntimeError("SMTP_USER/SMTP_PASS not set (and RESEND_API_KEY not set)")
 
     msg = EmailMessage()
-    msg["Subject"] = f"{code} is your Delti verification code"
+    msg["Subject"] = subject
     msg["From"] = f"Delti <{smtp_user}>"
     msg["To"] = to_email
-    msg.set_content(
-        f"Welcome to Delti!\n\n"
-        f"Your 6-digit verification code is: {code}\n"
-        f"This code expires in 10 minutes.\n\n"
-        f"If you did not create a Delti account, you can safely ignore this email."
-    )
+    msg.set_content(text_body)
 
     # Port 465 uses implicit SSL. Port 587 uses STARTTLS.
     if smtp_port == 465:
