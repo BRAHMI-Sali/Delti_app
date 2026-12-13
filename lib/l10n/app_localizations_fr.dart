@@ -334,7 +334,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get validationEmailInvalid => 'Veuillez saisir un e-mail valide';
 
   @override
-  String get passwordRequired => 'Tous les champs sont requis';
+  String get passwordRequired => 'Saisissez votre mot de passe';
 
   @override
   String get passwordTooShort =>
@@ -489,4 +489,44 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get qrDemoNotice =>
       'Code QR prêt. Le scan nécessite l\'endpoint d\'inscription du serveur.';
+
+  @override
+  String get welcomeBack => 'Bienvenue !';
+
+  @override
+  String get loginSubtitle =>
+      'Connectez-vous avec votre e-mail pour gérer les files d’attente';
+
+  @override
+  String get userRole => 'Utilisateur';
+
+  @override
+  String get emailHint => 'E-mail (ex. nom@gmail.com)';
+
+  @override
+  String get emailRequired => 'Saisissez votre adresse e-mail';
+
+  @override
+  String get emailInvalid => 'Saisissez une adresse e-mail valide';
+
+  @override
+  String get passwordHint => 'Mot de passe';
+
+  @override
+  String get signingIn => 'Connexion...';
+
+  @override
+  String get logIn => 'Se connecter';
+
+  @override
+  String get orText => 'ou';
+
+  @override
+  String get continueAsGuest => 'Continuer en invité';
+
+  @override
+  String get noAccountPrompt => 'Vous n\'avez pas de compte ?  ';
+
+  @override
+  String get signUpPrompt => 'Inscription';
 }

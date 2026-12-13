@@ -67,7 +67,7 @@ class ProviderCubit extends Cubit<ProviderState> {
           isBusy: false,
           errorCode: _codeOf(error),
           errorNonce: state.errorNonce + 1,
-          syncStatus: ProviderSyncStatus.syncFailed,
+          syncStatus: ProviderSyncStatus.pendingSync,
           pendingOperationsCount: pending,
         ),
       );

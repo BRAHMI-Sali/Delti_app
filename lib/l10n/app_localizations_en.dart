@@ -335,7 +335,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get validationEmailInvalid => 'Please enter a valid email address';
 
   @override
-  String get passwordRequired => 'All password fields are required';
+  String get passwordRequired => 'Enter your password';
 
   @override
   String get passwordTooShort => 'New password must be at least 6 characters';
@@ -489,4 +489,44 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get qrDemoNotice =>
       'QR code ready. Scanning requires the hosted backend join endpoint.';
+
+  @override
+  String get welcomeBack => 'Welcome Back!';
+
+  @override
+  String get loginSubtitle =>
+      'Sign in with your email to manage the queue system';
+
+  @override
+  String get userRole => 'User';
+
+  @override
+  String get emailHint => 'Email (e.g. name@gmail.com)';
+
+  @override
+  String get emailRequired => 'Enter your email address';
+
+  @override
+  String get emailInvalid => 'Enter a valid email address';
+
+  @override
+  String get passwordHint => 'Password';
+
+  @override
+  String get signingIn => 'Signing in...';
+
+  @override
+  String get logIn => 'Log In';
+
+  @override
+  String get orText => 'or';
+
+  @override
+  String get continueAsGuest => 'Continue as Guest';
+
+  @override
+  String get noAccountPrompt => 'Don\'t have an account?  ';
+
+  @override
+  String get signUpPrompt => 'Sign Up';
 }

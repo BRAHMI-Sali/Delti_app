@@ -174,7 +174,7 @@
   "accountUpdated": "Compte mis \u00e0 jour avec succ\u00e8s !",
   "validationNameRequired": "Le nom complet est requis",
   "validationEmailInvalid": "Veuillez saisir un e-mail valide",
-  "passwordRequired": "Tous les champs sont requis",
+  "passwordRequired": "Saisissez votre mot de passe",
   "passwordTooShort": "Le mot de passe doit contenir au moins 6 caract\u00e8res",
   "passwordMismatch": "Les mots de passe ne correspondent pas",
   "language": "Langue",
@@ -226,5 +226,18 @@
       }
     }
   },
-  "qrDemoNotice": "Code QR pr\u00eat. Le scan n\u00e9cessite l'endpoint d'inscription du serveur."
+  "qrDemoNotice": "Code QR pr\u00eat. Le scan n\u00e9cessite l'endpoint d'inscription du serveur.",
+  "welcomeBack": "Bienvenue !",
+  "loginSubtitle": "Connectez-vous avec votre e-mail pour g\u00e9rer les files d\u2019attente",
+  "userRole": "Utilisateur",
+  "emailHint": "E-mail (ex. nom@gmail.com)",
+  "emailRequired": "Saisissez votre adresse e-mail",
+  "emailInvalid": "Saisissez une adresse e-mail valide",
+  "passwordHint": "Mot de passe",
+  "signingIn": "Connexion...",
+  "logIn": "Se connecter",
+  "orText": "ou",
+  "continueAsGuest": "Continuer en invit\u00e9",
+  "noAccountPrompt": "Vous n'avez pas de compte ?  ",
+  "signUpPrompt": "Inscription"
 }

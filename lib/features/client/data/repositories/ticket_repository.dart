@@ -262,6 +262,28 @@ class TicketRepository {
 
 /// A paper ticket decoded from a kiosk QR.
 /// Format: `serviceId|organization|serviceName|ticketNumber`
+class ScannedBranch {
+  const ScannedBranch({required this.serviceId, this.name = '', this.organization = ''});
+
+  final String serviceId;
+  final String name;
+  final String organization;
+
+  static ScannedBranch? parse(String rawValue) {
+    final trimmed = rawValue.trim();
+    if (!trimmed.startsWith('delti://branch')) return null;
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null) return null;
+    final serviceId = uri.queryParameters['serviceId']?.trim() ?? '';
+    if (serviceId.isEmpty) return null;
+    return ScannedBranch(
+      serviceId: serviceId,
+      name: uri.queryParameters['name']?.trim() ?? '',
+      organization: uri.queryParameters['org']?.trim() ?? '',
+    );
+  }
+}
+
 class ScannedTicket {
   const ScannedTicket({
     required this.serviceId,

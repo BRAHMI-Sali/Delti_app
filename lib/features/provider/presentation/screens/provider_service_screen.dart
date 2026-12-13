@@ -4,6 +4,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_style.dart';
 import '../../../../core/widgets/app_scaffold.dart';
 import '../../../../core/widgets/app_header.dart';
+import '../../../../core/utils/service_assets.dart';
 import '../../../../l10n/l10n.dart';
 import '../../../../routes.dart';
 import '../../logic/provider_state.dart';
@@ -212,8 +213,6 @@ class _ProviderServiceScreenState extends State<ProviderServiceScreen> {
     final service = widget.service;
     final provider = widget.provider;
     final bool isOpen = service['isOpen'] ?? true;
-    final String imageUrl = service['imageUrl'] ?? '';
-
     int counters = service['openCounters'] ?? 1;
     if (counters < 1) counters = 1;
     final int avgPace = (6 / counters).ceil();
@@ -248,23 +247,10 @@ class _ProviderServiceScreenState extends State<ProviderServiceScreen> {
                       children: [
                         ClipRRect(
                           borderRadius: BorderRadius.circular(14),
-                          child: Image.network(
-                            imageUrl,
+                          child: buildServiceImage(
+                            Map<String, dynamic>.from(widget.service),
                             width: 115,
                             height: double.infinity,
-                            fit: BoxFit.cover,
-                            errorBuilder: (context, error, stackTrace) {
-                              return Container(
-                                width: 115,
-                                height: double.infinity,
-                                color: AppColors.decorativeColor1,
-                                child: const Icon(
-                                  Icons.storefront_rounded,
-                                  color: AppColors.secondaryColor,
-                                  size: 32,
-                                ),
-                              );
-                            },
                           ),
                         ),
                         const SizedBox(width: 12),

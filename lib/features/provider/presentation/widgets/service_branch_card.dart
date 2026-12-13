@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_style.dart';
+import '../../../../core/utils/service_assets.dart';
 
 class ServiceBranchCard extends StatelessWidget {
   final Map service;
@@ -17,8 +18,6 @@ class ServiceBranchCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String imageUrl = service['imageUrl'] ?? '';
-
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -36,23 +35,10 @@ class ServiceBranchCard extends StatelessWidget {
               children: [
                 ClipRRect(
                   borderRadius: BorderRadius.circular(14),
-                  child: Image.network(
-                    imageUrl,
+                  child: buildServiceImage(
+                    Map<String, dynamic>.from(service),
                     width: 120,
                     height: double.infinity,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) {
-                      return Container(
-                        width: 120,
-                        height: double.infinity,
-                        color: AppColors.decorativeColor1,
-                        child: const Icon(
-                          Icons.storefront_rounded,
-                          color: AppColors.secondaryColor,
-                          size: 32,
-                        ),
-                      );
-                    },
                   ),
                 ),
                 const SizedBox(width: 12),

@@ -333,7 +333,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get validationEmailInvalid => 'يرجى إدخال بريد إلكتروني صحيح';
 
   @override
-  String get passwordRequired => 'جميع حقول كلمة المرور مطلوبة';
+  String get passwordRequired => 'أدخل كلمة المرور';
 
   @override
   String get passwordTooShort => 'يجب أن تكون كلمة المرور 6 أحرف على الأقل';
@@ -484,4 +484,43 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get qrDemoNotice => 'رمز QR جاهز. يتطلب المسح نقطة انضمام على الخادم.';
+
+  @override
+  String get welcomeBack => 'مرحباً بعودتك!';
+
+  @override
+  String get loginSubtitle => 'سجّل الدخول ببريدك الإلكتروني لإدارة الطوابير';
+
+  @override
+  String get userRole => 'مستخدم';
+
+  @override
+  String get emailHint => 'البريد الإلكتروني (مثال: name@gmail.com)';
+
+  @override
+  String get emailRequired => 'أدخل بريدك الإلكتروني';
+
+  @override
+  String get emailInvalid => 'أدخل بريداً إلكترونياً صحيحاً';
+
+  @override
+  String get passwordHint => 'كلمة المرور';
+
+  @override
+  String get signingIn => 'جارٍ تسجيل الدخول...';
+
+  @override
+  String get logIn => 'تسجيل الدخول';
+
+  @override
+  String get orText => 'أو';
+
+  @override
+  String get continueAsGuest => 'المتابعة كضيف';
+
+  @override
+  String get noAccountPrompt => 'ليس لديك حساب؟  ';
+
+  @override
+  String get signUpPrompt => 'إنشاء حساب';
 }

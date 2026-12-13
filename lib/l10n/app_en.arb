@@ -174,7 +174,7 @@
   "accountUpdated": "Account details updated successfully!",
   "validationNameRequired": "Full name cannot be empty",
   "validationEmailInvalid": "Please enter a valid email address",
-  "passwordRequired": "All password fields are required",
+  "passwordRequired": "Enter your password",
   "passwordTooShort": "New password must be at least 6 characters",
   "passwordMismatch": "New passwords do not match",
   "language": "Language",
@@ -226,5 +226,18 @@
       }
     }
   },
-  "qrDemoNotice": "QR code ready. Scanning requires the hosted backend join endpoint."
+  "qrDemoNotice": "QR code ready. Scanning requires the hosted backend join endpoint.",
+  "welcomeBack": "Welcome Back!",
+  "loginSubtitle": "Sign in with your email to manage the queue system",
+  "userRole": "User",
+  "emailHint": "Email (e.g. name@gmail.com)",
+  "emailRequired": "Enter your email address",
+  "emailInvalid": "Enter a valid email address",
+  "passwordHint": "Password",
+  "signingIn": "Signing in...",
+  "logIn": "Log In",
+  "orText": "or",
+  "continueAsGuest": "Continue as Guest",
+  "noAccountPrompt": "Don't have an account?  ",
+  "signUpPrompt": "Sign Up"
 }

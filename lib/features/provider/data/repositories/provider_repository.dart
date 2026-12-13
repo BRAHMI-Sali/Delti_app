@@ -368,15 +368,26 @@ class ProviderRepository {
 
     var current = account;
     for (final op in pending) {
+      // Retry stale failed operations as pending, rather than trapping the
+      // provider screen in a permanent "Sync failed" state.
+      if (op.status == PendingOperationStatus.failed) {
+        await _local.savePendingOperation(
+          op.copyWith(
+            status: PendingOperationStatus.pending,
+            clearError: true,
+            lastAttemptAt: DateTime.now(),
+          ),
+        );
+      }
       try {
         current = await _applyRemoteOperation(current, op);
         await _local.deletePendingOperation(op.id);
       } catch (_) {
         await _local.savePendingOperation(
           op.copyWith(
-            status: PendingOperationStatus.failed,
+            status: PendingOperationStatus.pending,
+            clearError: true,
             lastAttemptAt: DateTime.now(),
-            errorMessage: 'sync_failed',
           ),
         );
         rethrow;

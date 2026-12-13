@@ -17,6 +17,32 @@ const _service = ServiceModel(
 );
 
 void main() {
+  group('QR payload parsing', () {
+    test('branch QR returns service id and metadata', () {
+      final branch = ScannedBranch.parse(
+        'delti://branch?serviceId=branch_123&name=Main%20Post&org=Algerie%20Poste',
+      );
+
+      expect(branch, isNotNull);
+      expect(branch!.serviceId, 'branch_123');
+      expect(branch.name, 'Main Post');
+      expect(branch.organization, 'Algerie Poste');
+    });
+
+    test('branch QR rejects missing service id', () {
+      expect(ScannedBranch.parse('delti://branch?name=Post'), isNull);
+      expect(ScannedBranch.parse('https://example.com'), isNull);
+    });
+
+    test('paper ticket QR keeps existing format', () {
+      final ticket = ScannedTicket.parse('srv_01|Algerie Poste|Main Post Office|145');
+
+      expect(ticket, isNotNull);
+      expect(ticket!.serviceId, 'srv_01');
+      expect(ticket.ticketNumber, 145);
+    });
+  });
+
   // Real SQLite for tests; mobile uses sqflite.
   setUpAll(() {
     sqfliteFfiInit();

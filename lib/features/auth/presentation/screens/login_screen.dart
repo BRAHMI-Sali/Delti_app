@@ -6,6 +6,7 @@ import '../../../../core/theme/app_text_style.dart';
 import '../../../../core/widgets/auth_widgets.dart';
 import '../../logic/auth_cubit.dart';
 import '../../logic/auth_state.dart';
+import '../../../../l10n/l10n.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -113,6 +114,7 @@ class _LoginScreenState extends State<LoginScreen> {
       },
       builder: (context, state) {
         final isLoading = state is AuthLoading;
+        final l10n = context.l10n;
 
         return DeltiBackground(
           child: Center(
@@ -125,12 +127,12 @@ class _LoginScreenState extends State<LoginScreen> {
                     const DeltiLogo(),
                     const SizedBox(height: 28),
                     Text(
-                      'Welcome Back!',
+                      l10n.welcomeBack,
                       style: AppTextStyle.sectionTitle.copyWith(fontSize: 25),
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Sign in with your email to manage the queue system',
+                      l10n.loginSubtitle,
                       style: AppTextStyle.body,
                       textAlign: TextAlign.center,
                     ),
@@ -138,14 +140,14 @@ class _LoginScreenState extends State<LoginScreen> {
                     Row(
                       children: [
                         _roleButton(
-                          'User',
+                          l10n.userRole,
                           Icons.person_outline_rounded,
                           !_isProvider,
                           () => setState(() => _isProvider = false),
                         ),
                         const SizedBox(width: 12),
                         _roleButton(
-                          'Provider',
+                          l10n.providerRole,
                           Icons.business_center_outlined,
                           _isProvider,
                           () => setState(() => _isProvider = true),
@@ -154,33 +156,33 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 18),
                     DeltiField(
-                      hint: 'Email (e.g. name@gmail.com)',
+                      hint: l10n.emailHint,
                       icon: Icons.mail_outline_rounded,
                       controller: _email,
                       keyboardType: TextInputType.emailAddress,
                       validator: (v) {
                         if (v == null || v.trim().isEmpty) {
-                          return 'Enter your email address';
+                          return l10n.emailRequired;
                         }
                         final validEmail =
                             RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
                                 .hasMatch(v.trim());
-                        return validEmail ? null : 'Enter a valid email address';
+                        return validEmail ? null : l10n.emailInvalid;
                       },
                     ),
                     const SizedBox(height: 14),
                     DeltiField(
-                      hint: 'Password',
+                      hint: l10n.passwordHint,
                       icon: Icons.lock_outline_rounded,
                       controller: _password,
                       isPassword: true,
                       validator: (v) => (v == null || v.isEmpty)
-                          ? 'Enter your password'
+                          ? l10n.passwordRequired
                           : null,
                     ),
                     const SizedBox(height: 22),
                     PrimaryButton(
-                      label: isLoading ? 'Signing in...' : 'Log In',
+                      label: isLoading ? l10n.signingIn : l10n.logIn,
                       icon: Icons.arrow_forward_rounded,
                       onPressed: isLoading ? () {} : _login,
                     ),
@@ -191,7 +193,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 10),
                           child: Text(
-                            'or',
+                            l10n.orText,
                             style: AppTextStyle.body.copyWith(fontSize: 12),
                           ),
                         ),
@@ -200,7 +202,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 14),
                     PrimaryButton(
-                      label: 'Continue as Guest',
+                      label: l10n.continueAsGuest,
                       icon: Icons.person_outline_rounded,
                       outlined: true,
                       onPressed: () => Navigator.pushNamedAndRemoveUntil(
@@ -214,14 +216,14 @@ class _LoginScreenState extends State<LoginScreen> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Text(
-                          "Don't have an account?  ",
+                          l10n.noAccountPrompt,
                           style: AppTextStyle.body.copyWith(fontSize: 12),
                         ),
                         GestureDetector(
                           onTap: () =>
                               Navigator.pushReplacementNamed(context, 'SignUp'),
-                          child: const Text(
-                            'Sign Up',
+                          child: Text(
+                            l10n.signUpPrompt,
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w800,

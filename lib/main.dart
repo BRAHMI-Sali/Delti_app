@@ -137,8 +137,10 @@ class DeltiApp extends StatelessWidget {
       child: MultiBlocProvider(
         providers: [
           BlocProvider<AuthCubit>(
-            create: (_) =>
-                AuthCubit(authRepository: authRepository)..checkSession(),
+            create: (_) => AuthCubit(
+              authRepository: authRepository,
+              localStore: localStore,
+            )..checkSession(),
           ),
           BlocProvider<ServiceCubit>(
             create: (_) => ServiceCubit(serviceRepository)..loadServices(),

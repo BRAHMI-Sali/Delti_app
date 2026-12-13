@@ -2,16 +2,21 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../client/presentation/logic/client_logic.dart';
 import '../../client/data/models/service_model.dart';
+import '../../../core/database/local_store.dart';
 import '../data/models/user_model.dart';
 import '../data/repositories/auth_repository.dart';
 import 'auth_state.dart';
 
 class AuthCubit extends Cubit<AuthState> {
-  AuthCubit({required AuthRepository authRepository})
-      : _authRepository = authRepository,
+  AuthCubit({
+    required AuthRepository authRepository,
+    LocalStore? localStore,
+  })  : _authRepository = authRepository,
+        _localStore = localStore,
         super(const AuthInitial());
 
   final AuthRepository _authRepository;
+  final LocalStore? _localStore;
   UserModel? _pendingUser;
 
   Future<void> _syncClientSession(UserModel user) async {
@@ -167,6 +172,7 @@ class AuthCubit extends Cubit<AuthState> {
     try {
       await _authRepository.deleteAccount(password: password);
       _pendingUser = null;
+      await _localStore?.clearAll();
       await ClientLogic.logout();
       emit(const Unauthenticated());
       return null;
@@ -179,6 +185,7 @@ class AuthCubit extends Cubit<AuthState> {
   Future<void> logout() async {
     _pendingUser = null;
     await _authRepository.logout();
+    await _localStore?.clearAll();
     await ClientLogic.logout();
     emit(const Unauthenticated());
   }
