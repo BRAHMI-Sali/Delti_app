@@ -7,7 +7,8 @@ enum ServiceCategory {
   algeriePoste('poste', 'Algérie Poste'),
   bureau('bureau', 'Bureau'),
   health('health', 'Health'),
-  bank('bank', 'Bank');
+  bank('bank', 'Bank'),
+  other('other', 'Other');
 
   const ServiceCategory(this.id, this.label);
 
@@ -27,6 +28,9 @@ enum ServiceCategory {
     if (v.contains('bank') || v.contains('banque')) {
       return ServiceCategory.bank;
     }
+    if (v.contains('other') || v.contains('autre')) {
+      return ServiceCategory.other;
+    }
     return ServiceCategory.algeriePoste;
   }
 }
@@ -38,6 +42,7 @@ class ServiceModel extends Equatable {
     required this.name,
     required this.organization,
     required this.category,
+    this.providerId = '',
     this.address = '',
     this.wilaya = '',
     this.opensAt = '08:00',
@@ -57,6 +62,7 @@ class ServiceModel extends Equatable {
   });
 
   final String id;
+  final String providerId;
   final String name;
   final String organization;
   final ServiceCategory category;
@@ -107,6 +113,9 @@ class ServiceModel extends Equatable {
 
     return ServiceModel(
       id: (map[SchemaKeys.id] ?? '').toString(),
+      providerId:
+          (map['providerId'] ?? map['provider_id'] ?? map['user_id'] ?? '')
+              .toString(),
       name: (map[SchemaKeys.name] ?? 'Service').toString(),
       organization: (map[SchemaKeys.organization] ?? '').toString(),
       category: categoryRaw is ServiceCategory
@@ -140,6 +149,7 @@ class ServiceModel extends Equatable {
   /// Keys used by the screens, backend onboarding, and navigation args.
   Map<String, dynamic> toMap() => {
         SchemaKeys.id: id,
+        'providerId': providerId,
         SchemaKeys.name: name,
         SchemaKeys.organization: organization,
         // 'category' is the label; 'categoryId' is the stable id.
@@ -171,6 +181,7 @@ class ServiceModel extends Equatable {
   }
 
   ServiceModel copyWith({
+    String? providerId,
     String? name,
     ServiceCategory? category,
     String? wilaya,
@@ -187,6 +198,7 @@ class ServiceModel extends Equatable {
   }) {
     return ServiceModel(
       id: id,
+      providerId: providerId ?? this.providerId,
       name: name ?? this.name,
       organization: organization,
       category: category ?? this.category,
@@ -212,6 +224,7 @@ class ServiceModel extends Equatable {
   @override
   List<Object?> get props => [
         id,
+        providerId,
         name,
         organization,
         category,

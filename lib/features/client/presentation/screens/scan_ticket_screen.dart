@@ -206,20 +206,16 @@ class _ScanTicketScreenState extends State<ScanTicketScreen>
   }
 
   String _cameraErrorMessage(MobileScannerException error) {
-    return switch (error.errorCode) {
-      MobileScannerErrorCode.permissionDenied =>
-        'Camera permission is required. Enable it in Android Settings.',
-      MobileScannerErrorCode.controllerInitializing =>
-        'The camera is still starting. Please wait a moment and try again.',
-      MobileScannerErrorCode.controllerNotAttached =>
-        'The camera is not ready yet. Tap Try Again.',
-      MobileScannerErrorCode.controllerDisposed =>
-        'The scanner was closed. Tap Try Again.',
-      MobileScannerErrorCode.genericError =>
-        'Camera could not start. Close other apps using the camera and try again.',
-      _ => 'Camera unavailable. Please try again.',
-    };
-  }
+  return switch (error.errorCode) {
+    MobileScannerErrorCode.permissionDenied =>
+      'Camera permission is required. Enable it in Android Settings.',
+    MobileScannerErrorCode.controllerDisposed =>
+      'The scanner was closed. Tap Try Again.',
+    MobileScannerErrorCode.genericError =>
+      'Camera could not start. Close other apps using the camera and try again.',
+    _ => 'Camera unavailable. Please try again.',
+  };
+}
 
   Widget _buildCameraErrorPanel(String message) {
     return Center(
@@ -421,9 +417,9 @@ class _ScanTicketScreenState extends State<ScanTicketScreen>
                   _handleScannedCode(barcodes.first.rawValue!);
                 }
               },
-              errorBuilder: (context, error) {
-                return _buildCameraErrorPanel(_cameraErrorMessage(error));
-              },
+              errorBuilder: (context, error, child) {
+  return _buildCameraErrorPanel(_cameraErrorMessage(error));
+},
             ),
 
           if (_cameraStatus.isGranted &&
