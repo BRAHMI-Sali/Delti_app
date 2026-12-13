@@ -1,0 +1,4 @@
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.libraries.barhopper.** { *; }
+-keep class androidx.camera.** { *; }
+-keepclassmembers class * extends androidx.camera.core.impl.Quirk { *; }
