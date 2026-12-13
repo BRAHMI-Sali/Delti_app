@@ -3,7 +3,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_style.dart';
-import '../../../../l10n/l10n.dart';
+import 'package:delti_app/l10n/l10n.dart';
 
 void showWalkInModal(BuildContext context, Function(String) onAdd) {
   final controller = TextEditingController();

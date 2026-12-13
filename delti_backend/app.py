@@ -409,6 +409,7 @@ def serialize_service(row: dict) -> dict:
 def serialize_ticket(row: dict, service_name: str = "", closes_at: str = "17:00") -> dict:
     return {
         "id": str(row.get("id", "")),
+        "qrToken": str(row.get("qr_token") or row.get("id") or ""),
         "ticketNumber": int(row.get("ticket_number", 1)),
         "serviceId": str(row.get("service_id", "")),
         "serviceName": row.get("service_name") or service_name,
@@ -421,6 +422,7 @@ def serialize_ticket(row: dict, service_name: str = "", closes_at: str = "17:00"
         "expectedTime": row.get("expected_time", ""),
         "closesAt": row.get("closes_at") or closes_at,
         "notifyMe": bool(row.get("notify_me", True)),
+        "verifiedAt": row.get("verified_at"),
         "createdAt": row.get("created_at") or datetime.now(timezone.utc).isoformat(),
     }
 
@@ -859,27 +861,6 @@ def get_services():
     return jsonify(services), 200
 
 
-@app.route("/services/<service_id>/queue", methods=["PATCH"])
-def update_queue(service_id: str):
-    data = request.get_json() or {}
-    updates = {}
-    if "nowServing" in data:
-        updates["now_serving"] = int(data["nowServing"])
-    if "waitingCount" in data:
-        updates["waiting_count"] = int(data["waitingCount"])
-    if "isQueueActive" in data:
-        updates["is_queue_active"] = bool(data["isQueueActive"])
-
-    res = (
-        supabase.table("services")
-        .update(updates)
-        .eq("id", service_id)
-        .execute()
-    )
-    if not res.data:
-        return jsonify({"message": "Service not found"}), 404
-
-    return jsonify(serialize_service(res.data[0])), 200
 
 
 # ---------------------------------------------------------------------------
@@ -1323,7 +1304,60 @@ def provider_skip_ticket(service_id, ticket_id):
         _dec_service_waiting(service_id)
     out = upd.data[0] if upd.data else {**row, "queue_status": "skipped", "action_at": now}
     return jsonify({"ticket": serialize_ticket(out)}), 200
+@app.route("/services/<service_id>/tickets/scan-qr", methods=["POST"])
+def provider_scan_ticket_qr(service_id: str):
+    current, err = get_auth_user(required=True)
+    if err:
+        return err
+    svc_row, err2 = _require_service_owner_or_provider(service_id, current)
+    if err2:
+        return err2
 
+    data = request.get_json(silent=True) or {}
+    qr_token = str(data.get("qrToken") or data.get("qr_token") or "").strip()
+    if not qr_token:
+        return jsonify({"message": "QR token is required"}), 400
+
+    # Look up ticket by qr_token (with fallback to id for older tickets)
+    res = supabase.table("tickets").select("*").eq("qr_token", qr_token).limit(1).execute()
+    if not res.data:
+        res = supabase.table("tickets").select("*").eq("id", qr_token).limit(1).execute()
+    if not res.data:
+        return jsonify({"message": "Invalid QR code. Ticket not found."}), 404
+
+    ticket = res.data[0]
+    if str(ticket.get("service_id")) != str(service_id):
+        return jsonify({"message": "This ticket belongs to a different service branch."}), 403
+
+    status = str(ticket.get("queue_status") or "").lower()
+    if status in ("served", "completed") or ticket.get("verified_at"):
+        return jsonify({"message": f"Ticket #{ticket.get('ticket_number')} was already scanned."}), 409
+    if status in ("cancelled", "skipped"):
+        return jsonify({"message": f"Ticket #{ticket.get('ticket_number')} is {status}."}), 400
+
+    now_iso = _utcnow_iso()
+    upd = (
+        supabase.table("tickets")
+        .update({"queue_status": "served", "verified_at": now_iso, "action_at": now_iso})
+        .eq("id", ticket["id"])
+        .execute()
+    )
+
+    if status in ("waiting", "active"):
+        _dec_service_waiting(service_id)
+        try:
+            current_serving = int(svc_row.get("now_serving") or 0)
+            ticket_num = int(ticket.get("ticket_number") or 0)
+            if ticket_num > current_serving:
+                supabase.table("services").update({"now_serving": ticket_num}).eq("id", str(service_id)).execute()
+        except Exception:
+            pass
+
+    out = upd.data[0] if upd.data else {**ticket, "queue_status": "served", "verified_at": now_iso}
+    return jsonify({
+        "message": f"Ticket #{out.get('ticket_number')} verified!",
+        "ticket": serialize_ticket(out, service_name=svc_row.get("name", "")),
+    }), 200
 if __name__ == "__main__":
     # Render/hosting provides PORT. Default 8080 for local development.
     port = int(os.getenv("PORT", "8080"))

@@ -47,14 +47,16 @@ class UserModel extends Equatable {
     // Support both flat {id, email, token} and nested {user: {...}, token: '...'} payloads.
     final userObj = map['user'] is Map
         ? Map<String, dynamic>.from(map['user'] as Map)
-        : map['provider'] is Map
-            ? Map<String, dynamic>.from(map['provider'] as Map)
-            : map;
-    final serviceObj = userObj['service'] is Map
-        ? Map<String, dynamic>.from(userObj['service'] as Map)
-        : map['service'] is Map
-            ? Map<String, dynamic>.from(map['service'] as Map)
-            : null;
+        : map;
+
+    final rawService = userObj['service'] ?? map['service'];
+    final parsedService = rawService is Map
+        ? ServiceModel.fromMap(Map<String, dynamic>.from(rawService))
+        : null;
+
+    final rawServiceId = userObj[SchemaKeys.serviceId] ??
+        userObj['service_id'] ??
+        parsedService?.id;
 
     return UserModel(
       id: (userObj[SchemaKeys.id] ?? '').toString(),
@@ -75,12 +77,8 @@ class UserModel extends Equatable {
               userObj['access_token'] ??
               '')
           .toString(),
-      serviceId: (userObj[SchemaKeys.serviceId] ??
-              userObj['service_id'] ??
-              serviceObj?[SchemaKeys.id] ??
-              serviceObj?['service_id'])
-          ?.toString(),
-      service: serviceObj == null ? null : ServiceModel.fromMap(serviceObj),
+      serviceId: rawServiceId?.toString(),
+      service: parsedService,
     );
   }
 

@@ -7,8 +7,7 @@ enum ServiceCategory {
   algeriePoste('poste', 'Algérie Poste'),
   bureau('bureau', 'Bureau'),
   health('health', 'Health'),
-  bank('bank', 'Bank'),
-  other('other', 'Other');
+  bank('bank', 'Bank');
 
   const ServiceCategory(this.id, this.label);
 
@@ -28,9 +27,6 @@ enum ServiceCategory {
     if (v.contains('bank') || v.contains('banque')) {
       return ServiceCategory.bank;
     }
-    if (v.contains('other') || v.contains('autre')) {
-      return ServiceCategory.other;
-    }
     return ServiceCategory.algeriePoste;
   }
 }
@@ -42,10 +38,8 @@ class ServiceModel extends Equatable {
     required this.name,
     required this.organization,
     required this.category,
-    this.providerId = '',
     this.address = '',
     this.wilaya = '',
-    this.city = '',
     this.opensAt = '08:00',
     this.closesAt = '17:00',
     this.nowServing = 0,
@@ -66,10 +60,8 @@ class ServiceModel extends Equatable {
   final String name;
   final String organization;
   final ServiceCategory category;
-  final String providerId;
   final String address;
   final String wilaya;
-  final String city;
 
   /// Opening and closing times, HH:mm.
   final String opensAt;
@@ -117,58 +109,59 @@ class ServiceModel extends Equatable {
       id: (map[SchemaKeys.id] ?? '').toString(),
       name: (map[SchemaKeys.name] ?? 'Service').toString(),
       organization: (map[SchemaKeys.organization] ?? '').toString(),
-      providerId: (map[SchemaKeys.providerId] ?? map['provider_id'] ?? '')
-          .toString(),
       category: categoryRaw is ServiceCategory
           ? categoryRaw
           : ServiceCategory.fromString(categoryRaw?.toString()),
       address: (map[SchemaKeys.address] ?? '').toString(),
-      wilaya: (map[SchemaKeys.wilaya] ?? '').toString(),
-      city: (map[SchemaKeys.city] ?? '').toString(),
-      opensAt: (map[SchemaKeys.opensAt] ?? '08:00').toString(),
-      closesAt: (map[SchemaKeys.closesAt] ?? '17:00').toString(),
-      nowServing: asInt(map[SchemaKeys.nowServing], 0),
-      completedToday: asInt(map[SchemaKeys.completedToday], 0),
-      waitingCount: asInt(map[SchemaKeys.waitingCount], 0),
-      estWaitMinutes: asInt(map[SchemaKeys.estWaitMinutes], 10),
+      wilaya: (map['wilaya'] ?? '').toString(),
+      opensAt: (map['opensAt'] ?? map['opens_at'] ?? '08:00').toString(),
+      closesAt:
+          (map[SchemaKeys.closesAt] ?? map['closes_at'] ?? '17:00').toString(),
+      nowServing:
+          asInt(map[SchemaKeys.nowServing] ?? map['now_serving'], 0),
+      completedToday:
+          asInt(map['completedToday'] ?? map['completed_today'], 0),
+      waitingCount:
+          asInt(map[SchemaKeys.waitingCount] ?? map['waiting_count'], 0),
+      estWaitMinutes:
+          asInt(map[SchemaKeys.estWaitMinutes] ?? map['est_wait_minutes'], 10),
       imageUrl: (map[SchemaKeys.imageUrl] ?? '').toString(),
       phone: (map[SchemaKeys.phone] ?? '').toString(),
-      isOpen: asBool(map['isOpen'], true),
-      isQueueActive: asBool(map[SchemaKeys.isQueueActive], true),
-      openCounters: asInt(map['openCounters'], 1),
-      allowWalkIns: asBool(map[SchemaKeys.allowWalkIns], true),
+      isOpen: asBool(map['isOpen'] ?? map['is_open'], true),
+      isQueueActive:
+          asBool(map[SchemaKeys.isQueueActive] ?? map['is_queue_active'], true),
+      openCounters: asInt(map['openCounters'] ?? map['open_counters'], 1),
+      allowWalkIns: asBool(map['allowWalkIns'] ?? map['allow_walk_ins'], true),
       hourlyTraffic: _asDoubleList(map['hourlyTraffic']),
       quietestHour: (map['quietestHour'] ?? '14:00').toString(),
     );
   }
 
-  /// Keys used by the screens and navigation args.
+  /// Keys used by the screens, backend onboarding, and navigation args.
   Map<String, dynamic> toMap() => {
-    SchemaKeys.id: id,
-    SchemaKeys.name: name,
-    SchemaKeys.organization: organization,
-    if (providerId.isNotEmpty) SchemaKeys.providerId: providerId,
-    // 'category' is the label; 'categoryId' is the stable id.
-    SchemaKeys.category: category.label,
-    'categoryId': category.id,
-    SchemaKeys.address: address,
-    if (wilaya.isNotEmpty) SchemaKeys.wilaya: wilaya,
-    if (city.isNotEmpty) SchemaKeys.city: city,
-    SchemaKeys.opensAt: opensAt,
-    SchemaKeys.closesAt: closesAt,
-    SchemaKeys.nowServing: nowServing,
-    SchemaKeys.completedToday: completedToday,
-    SchemaKeys.waitingCount: waitingCount,
-    SchemaKeys.estWaitMinutes: estWaitMinutes,
-    SchemaKeys.imageUrl: imageUrl,
-    SchemaKeys.phone: phone,
-    SchemaKeys.isQueueActive: isQueueActive,
-    'isOpen': isOpen,
-    'openCounters': openCounters,
-    SchemaKeys.allowWalkIns: allowWalkIns,
-    'hourlyTraffic': hourlyTraffic,
-    'quietestHour': quietestHour,
-  };
+        SchemaKeys.id: id,
+        SchemaKeys.name: name,
+        SchemaKeys.organization: organization,
+        // 'category' is the label; 'categoryId' is the stable id.
+        SchemaKeys.category: category.label,
+        'categoryId': category.id,
+        SchemaKeys.address: address,
+        'wilaya': wilaya,
+        'opensAt': opensAt,
+        SchemaKeys.closesAt: closesAt,
+        SchemaKeys.nowServing: nowServing,
+        'completedToday': completedToday,
+        SchemaKeys.waitingCount: waitingCount,
+        SchemaKeys.estWaitMinutes: estWaitMinutes,
+        SchemaKeys.imageUrl: imageUrl,
+        SchemaKeys.phone: phone,
+        SchemaKeys.isQueueActive: isQueueActive,
+        'isOpen': isOpen,
+        'openCounters': openCounters,
+        'allowWalkIns': allowWalkIns,
+        'hourlyTraffic': hourlyTraffic,
+        'quietestHour': quietestHour,
+      };
 
   static List<double> _asDoubleList(Object? value) {
     if (value is! List) return const [];
@@ -179,11 +172,8 @@ class ServiceModel extends Equatable {
 
   ServiceModel copyWith({
     String? name,
-    String? organization,
     ServiceCategory? category,
-    String? address,
     String? wilaya,
-    String? city,
     String? opensAt,
     String? closesAt,
     int? nowServing,
@@ -198,12 +188,10 @@ class ServiceModel extends Equatable {
     return ServiceModel(
       id: id,
       name: name ?? this.name,
-      organization: organization ?? this.organization,
+      organization: organization,
       category: category ?? this.category,
-      providerId: providerId,
-      address: address ?? this.address,
+      address: address,
       wilaya: wilaya ?? this.wilaya,
-      city: city ?? this.city,
       opensAt: opensAt ?? this.opensAt,
       closesAt: closesAt ?? this.closesAt,
       nowServing: nowServing ?? this.nowServing,
@@ -223,27 +211,25 @@ class ServiceModel extends Equatable {
 
   @override
   List<Object?> get props => [
-    id,
-    name,
-    organization,
-    category,
-    providerId,
-    address,
-    wilaya,
-    city,
-    opensAt,
-    closesAt,
-    nowServing,
-    completedToday,
-    waitingCount,
-    estWaitMinutes,
-    imageUrl,
-    phone,
-    isOpen,
-    isQueueActive,
-    openCounters,
-    allowWalkIns,
-    hourlyTraffic,
-    quietestHour,
-  ];
+        id,
+        name,
+        organization,
+        category,
+        address,
+        wilaya,
+        opensAt,
+        closesAt,
+        nowServing,
+        completedToday,
+        waitingCount,
+        estWaitMinutes,
+        imageUrl,
+        phone,
+        isOpen,
+        isQueueActive,
+        openCounters,
+        allowWalkIns,
+        hourlyTraffic,
+        quietestHour,
+      ];
 }
