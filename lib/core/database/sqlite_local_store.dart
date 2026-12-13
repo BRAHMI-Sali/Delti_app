@@ -27,7 +27,7 @@ class SqliteLocalStore implements LocalStore {
     final path = databasePath ?? p.join(await getDatabasesPath(), _fileName);
     return openDatabase(
       path,
-      version: 5,
+      version: 6,
       onCreate: (db, _) async {
         await db.execute('''
           CREATE TABLE $servicesTable (
@@ -61,6 +61,7 @@ class SqliteLocalStore implements LocalStore {
             ${SchemaKeys.ticketNumber} INTEGER NOT NULL,
             ${SchemaKeys.serviceId} TEXT NOT NULL,
             ${SchemaKeys.serviceName} TEXT NOT NULL,
+            ${SchemaKeys.qrToken} TEXT NOT NULL DEFAULT '',
             ${SchemaKeys.category} TEXT NOT NULL DEFAULT '',
             ${SchemaKeys.queueStatus} TEXT NOT NULL,
             ${SchemaKeys.aheadOfYou} INTEGER NOT NULL DEFAULT 0,
@@ -99,6 +100,17 @@ class SqliteLocalStore implements LocalStore {
             ${SchemaKeys.errorMessage} TEXT,
             ${SchemaKeys.createdAt} TEXT NOT NULL,
             ${SchemaKeys.lastAttemptAt} TEXT
+          )
+        ''');
+
+        await db.execute('''
+          CREATE TABLE $notificationsTable (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL DEFAULT '',
+            body TEXT NOT NULL DEFAULT '',
+            data TEXT NOT NULL DEFAULT '',
+            isRead INTEGER NOT NULL DEFAULT 0,
+            createdAt TEXT NOT NULL
           )
         ''');
       },
@@ -152,6 +164,23 @@ class SqliteLocalStore implements LocalStore {
               ${SchemaKeys.lastAttemptAt} TEXT
             )
           ''');
+        }
+        if (oldVersion < 5) {
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS $notificationsTable (
+              id TEXT PRIMARY KEY,
+              title TEXT NOT NULL DEFAULT '',
+              body TEXT NOT NULL DEFAULT '',
+              data TEXT NOT NULL DEFAULT '',
+              isRead INTEGER NOT NULL DEFAULT 0,
+              createdAt TEXT NOT NULL
+            )
+          ''');
+        }
+        if (oldVersion < 6) {
+          await db.execute(
+            "ALTER TABLE $ticketsTable ADD COLUMN ${SchemaKeys.qrToken} TEXT NOT NULL DEFAULT ''",
+          );
         }
       },
     );
@@ -404,8 +433,11 @@ class SqliteLocalStore implements LocalStore {
       'title': (notification['title'] ?? '').toString(),
       'body': (notification['body'] ?? '').toString(),
       'data': (notification['data'] ?? '').toString(),
-      'isRead': (notification['isRead'] is num) ? (notification['isRead'] as num).toInt() : 0,
-      'createdAt': (notification['createdAt'] ?? DateTime.now().toIso8601String()).toString(),
+      'isRead': (notification['isRead'] is num)
+          ? (notification['isRead'] as num).toInt()
+          : 0,
+      'createdAt': (notification['createdAt'] ?? DateTime.now().toIso8601String())
+          .toString(),
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
@@ -419,7 +451,12 @@ class SqliteLocalStore implements LocalStore {
   @override
   Future<void> markNotificationRead(String id) async {
     final db = await _database;
-    await db.update(notificationsTable, {'isRead': 1}, where: 'id = ?', whereArgs: [id]);
+    await db.update(
+      notificationsTable,
+      {'isRead': 1},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
   @override
@@ -513,11 +550,14 @@ class SqliteLocalStore implements LocalStore {
   }
 
   static Map<String, Object?> _toTicketRow(Map<String, dynamic> ticket) {
+    final id = (ticket[SchemaKeys.id] ?? '').toString();
     return {
-      SchemaKeys.id: (ticket[SchemaKeys.id] ?? '').toString(),
+      SchemaKeys.id: id,
       SchemaKeys.ticketNumber: _asInt(ticket[SchemaKeys.ticketNumber], 0),
       SchemaKeys.serviceId: (ticket[SchemaKeys.serviceId] ?? '').toString(),
       SchemaKeys.serviceName: (ticket[SchemaKeys.serviceName] ?? '').toString(),
+      SchemaKeys.qrToken:
+          (ticket[SchemaKeys.qrToken] ?? ticket['qr_token'] ?? id).toString(),
       SchemaKeys.category: (ticket[SchemaKeys.category] ?? '').toString(),
       SchemaKeys.queueStatus: (ticket[SchemaKeys.queueStatus] ?? 'Active')
           .toString(),
@@ -535,4 +575,3 @@ class SqliteLocalStore implements LocalStore {
     };
   }
 }
-

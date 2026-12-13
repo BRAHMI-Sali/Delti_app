@@ -14,8 +14,7 @@ class TicketRepository {
     this.apiGateway,
     LocalStore? localStore,
     this.databasePath,
-  }) : _localStore = localStore ??
-            SqliteLocalStore(databasePath: databasePath),
+  }) : _localStore = localStore ?? SqliteLocalStore(databasePath: databasePath),
        _ownsStore = localStore == null;
 
   final ApiGateway? apiGateway;
@@ -68,12 +67,14 @@ class TicketRepository {
       waitingCount: service.waitingCount,
       estWaitMinutes: service.estWaitMinutes,
     );
+    final localId = 'tkt_${now.millisecondsSinceEpoch}';
 
     final ticket = TicketModel(
-      id: 'tkt_${now.millisecondsSinceEpoch}',
+      id: localId,
       ticketNumber: ticketNumber,
       serviceId: service.id,
       serviceName: service.name,
+      qrToken: localId,
       category: '${service.organization} • Counter 1',
       queueStatus: TicketStatus.active,
       aheadOfYou: aheadOfYou,
@@ -116,8 +117,8 @@ class TicketRepository {
         .toList();
   }
 
-  /// Saves a paper ticket. The QR already has the number, so nothing is
-  /// recalculated here.
+  /// Saves a paper ticket. Syncs to backend when online so the provider queue
+  /// sees it immediately, with an offline SQLite fallback.
   Future<TicketModel> bookScannedTicket({
     required String serviceId,
     required String serviceName,
@@ -128,11 +129,38 @@ class TicketRepository {
     String closesAt = '17:00',
   }) async {
     final now = DateTime.now();
+
+    if (apiGateway != null && serviceId.isNotEmpty) {
+      try {
+        final raw = await apiGateway!.bookTicket(
+          serviceId: serviceId,
+          guestName: 'QR Client (#$ticketNumber)',
+        );
+        final payload = _unwrapTicketMap(raw);
+        final remoteTicket = TicketModel.fromMap({
+          ...payload,
+          if ((payload[SchemaKeys.serviceName] ?? '').toString().isEmpty)
+            SchemaKeys.serviceName:
+                serviceName.isEmpty ? 'Scanned Service' : serviceName,
+          if ((payload['category'] ?? '').toString().isEmpty)
+            'category': category,
+          if ((payload[SchemaKeys.closesAt] ?? '').toString().isEmpty)
+            SchemaKeys.closesAt: closesAt,
+        });
+        await _localStore.upsertTicket(remoteTicket.toMap());
+        return remoteTicket;
+      } catch (_) {
+        // Offline fallback continues below
+      }
+    }
+
+    final localId = 'tkt_${now.millisecondsSinceEpoch}';
     final ticket = TicketModel(
-      id: 'tkt_${now.millisecondsSinceEpoch}',
+      id: localId,
       ticketNumber: ticketNumber,
       serviceId: serviceId,
       serviceName: serviceName.isEmpty ? 'Scanned Service' : serviceName,
+      qrToken: localId,
       category: category,
       queueStatus: TicketStatus.active,
       aheadOfYou: aheadOfYou,
@@ -224,10 +252,26 @@ class TicketRepository {
     if (apiGateway == null) return;
     try {
       final remoteList = await apiGateway!.fetchMyTickets();
+      final existingRows = await _localStore.getTickets();
+
       for (final raw in remoteList) {
         final model = TicketModel.fromMap(
           Map<String, dynamic>.from(raw as Map),
         );
+        // Clean up any stale offline placeholder ticket for the same service/number.
+        for (final row in existingRows) {
+          final existing = Map<String, dynamic>.from(row as Map);
+          final existingId = (existing[SchemaKeys.id] ?? '').toString();
+          final sameService =
+              (existing[SchemaKeys.serviceId] ?? '').toString() ==
+              model.serviceId;
+          final sameNumber =
+              (existing[SchemaKeys.ticketNumber]?.toString() ?? '') ==
+              model.ticketNumber.toString();
+          if (existingId.startsWith('tkt_') && sameService && sameNumber) {
+            await _localStore.deleteTicket(existingId);
+          }
+        }
         await _localStore.upsertTicket(model.toMap());
       }
     } catch (_) {
@@ -260,10 +304,13 @@ class TicketRepository {
       '${time.minute.toString().padLeft(2, '0')}';
 }
 
-/// A paper ticket decoded from a kiosk QR.
-/// Format: `serviceId|organization|serviceName|ticketNumber`
+/// A branch decoded from a provider-generated QR (`delti://branch?serviceId=...`).
 class ScannedBranch {
-  const ScannedBranch({required this.serviceId, this.name = '', this.organization = ''});
+  const ScannedBranch({
+    required this.serviceId,
+    this.name = '',
+    this.organization = '',
+  });
 
   final String serviceId;
   final String name;
@@ -284,6 +331,8 @@ class ScannedBranch {
   }
 }
 
+/// A paper ticket decoded from a kiosk QR.
+/// Format: `serviceId|organization|serviceName|ticketNumber`
 class ScannedTicket {
   const ScannedTicket({
     required this.serviceId,
@@ -313,4 +362,3 @@ class ScannedTicket {
     );
   }
 }
-

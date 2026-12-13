@@ -2,6 +2,7 @@ import os
 import random
 import smtplib
 import json
+import uuid
 import urllib.request
 import urllib.error
 import hashlib
@@ -111,12 +112,9 @@ def _save_pending_row(row: dict) -> None:
         "updated_at": row.get("updated_at"),
     }
     try:
-        # Upsert by email (persistent across restarts).
         supabase.table(PENDING_VERIFICATIONS_TABLE).upsert(payload, on_conflict="email").execute()
-        # Keep fallback in sync for the current process too.
         PENDING_OTPS_FALLBACK[row["email"]] = payload
     except Exception:
-        # Safe local fallback if the table is not created yet.
         PENDING_OTPS_FALLBACK[row["email"]] = payload
 
 
@@ -149,7 +147,6 @@ def _delete_pending_row(email: str) -> None:
 
 
 def _validate_email_format(email: str) -> bool:
-    # Simple, practical validation (not RFC-perfect).
     if "@" not in email or email.startswith("@") or email.endswith("@"):
         return False
     local, _, domain = email.partition("@")
@@ -183,7 +180,6 @@ def _sanitize_service_payload(service: dict | None) -> dict | None:
 
 def _create_service_for_provider(user_id: str, service_payload: dict) -> dict | None:
     payload = dict(service_payload)
-    # Try common schema variants without breaking existing DBs.
     candidates = [
         {**payload, "provider_id": str(user_id)},
         {**payload, "user_id": str(user_id)},
@@ -204,7 +200,6 @@ def _create_service_for_provider(user_id: str, service_payload: dict) -> dict | 
 
 
 def _link_provider_to_service(user_id: str, service_id: str) -> dict | None:
-    # Try to persist service link on the user row if the column exists.
     for field in ("service_id",):
         try:
             res = (
@@ -233,13 +228,6 @@ def _fetch_service_by_id(service_id: str | None) -> dict | None:
 
 
 def send_otp_email(to_email: str, code: str) -> None:
-    """
-    Send OTP by HTTPS email API (recommended on Render) or SMTP fallback.
-    Supported env options:
-      - Brevo:  BREVO_API_KEY, BREVO_SENDER_EMAIL, BREVO_SENDER_NAME (optional)
-      - Resend: RESEND_API_KEY, RESEND_FROM
-      - SMTP:   SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASS
-    """
     brevo_api_key = os.getenv("BREVO_API_KEY")
     brevo_sender_email = os.getenv("BREVO_SENDER_EMAIL")
     brevo_sender_name = os.getenv("BREVO_SENDER_NAME", "Delti")
@@ -254,7 +242,6 @@ def send_otp_email(to_email: str, code: str) -> None:
         f"If you did not create a Delti account, you can safely ignore this email."
     )
 
-    # Preferred on Render: HTTPS email APIs (no SMTP port blocking issues)
     if brevo_api_key:
         if not brevo_sender_email:
             raise RuntimeError("BREVO_SENDER_EMAIL must be set when using BREVO_API_KEY")
@@ -303,7 +290,6 @@ def send_otp_email(to_email: str, code: str) -> None:
         )
         try:
             with urllib.request.urlopen(req, timeout=20) as resp:
-                # 2xx means accepted
                 if resp.status < 200 or resp.status >= 300:
                     raise RuntimeError(f"Resend API returned status {resp.status}")
         except urllib.error.HTTPError as e:
@@ -325,7 +311,6 @@ def send_otp_email(to_email: str, code: str) -> None:
     msg["To"] = to_email
     msg.set_content(text_body)
 
-    # Port 465 uses implicit SSL. Port 587 uses STARTTLS.
     if smtp_port == 465:
         with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=20) as server:
             server.login(smtp_user, smtp_pass)
@@ -392,6 +377,7 @@ def get_auth_user(required: bool = True):
 def serialize_service(row: dict) -> dict:
     return {
         "id": str(row.get("id", "")),
+        "providerId": str(row.get("provider_id") or row.get("user_id") or ""),
         "name": row.get("name", ""),
         "organization": row.get("organization", ""),
         "category": row.get("category", "other"),
@@ -402,11 +388,24 @@ def serialize_service(row: dict) -> dict:
         "nowServing": int(row.get("now_serving", 0)),
         "waitingCount": int(row.get("waiting_count", 0)),
         "estWaitMinutes": int(row.get("est_wait_minutes", 0)),
+        "isOpen": bool(row.get("is_open", True)),
         "isQueueActive": bool(row.get("is_queue_active", True)),
+        "openCounters": int(row.get("open_counters", 1)),
+        "allowWalkIns": bool(row.get("allow_walk_ins", True)),
     }
 
 
 def serialize_ticket(row: dict, service_name: str = "", closes_at: str = "17:00") -> dict:
+    raw_status = str(row.get("queue_status") or row.get("status") or "active").lower()
+    if raw_status in ("waiting", "active"):
+        normalized_status = "Active"
+    elif raw_status in ("served", "completed"):
+        normalized_status = "Completed"
+    elif raw_status in ("cancelled", "skipped"):
+        normalized_status = "Cancelled"
+    else:
+        normalized_status = raw_status.capitalize()
+
     return {
         "id": str(row.get("id", "")),
         "qrToken": str(row.get("qr_token") or row.get("id") or ""),
@@ -414,7 +413,7 @@ def serialize_ticket(row: dict, service_name: str = "", closes_at: str = "17:00"
         "serviceId": str(row.get("service_id", "")),
         "serviceName": row.get("service_name") or service_name,
         "category": row.get("category", ""),
-        "queueStatus": row.get("queue_status") or row.get("status") or "active",
+        "queueStatus": normalized_status,
         "aheadOfYou": int(row.get("ahead_of_you", 0)),
         "stillInQueue": int(row.get("still_in_queue", 0)),
         "remainingPlaces": int(row.get("remaining_places", 12)),
@@ -441,7 +440,6 @@ def health():
 # ---------------------------------------------------------------------------
 
 def _email_error_tag(error: Exception) -> str:
-    """Short, secret-free tag describing why the OTP email failed."""
     msg = str(error)
     low = msg.lower()
     if "resend api error" in low or "resend api returned" in low:
@@ -551,7 +549,6 @@ def resend_otp():
     if not pending:
         return jsonify({"message": "No pending registration found for this email. Please sign up again."}), 404
 
-    # If the account was already verified/created, do not keep resending codes.
     existing = supabase.table("users").select("id").eq("email", email).limit(1).execute()
     if existing.data:
         _delete_pending_row(email)
@@ -602,7 +599,6 @@ def verify_otp():
 
     expires_at = _parse_iso_dt(pending.get("expires_at"))
     if not expires_at or _utcnow() > expires_at:
-        # Keep row so user can resend a new code without re-registering.
         return jsonify({"message": "This verification code has expired. Please request a new code."}), 400
 
     attempts = int(pending.get("attempts") or 0)
@@ -625,7 +621,6 @@ def verify_otp():
     role = (user_data.get("role") or "client").strip().lower()
     service_payload = _sanitize_service_payload(user_data.get("service")) if role == "provider" else None
     hashed_pw = user_data.get("password_hash") or ""
-    # Backward compatibility for any old pending rows that stored plaintext password.
     if not hashed_pw and user_data.get("password"):
         hashed_pw = generate_password_hash(str(user_data.get("password")))
 
@@ -647,7 +642,6 @@ def verify_otp():
     try:
         res = supabase.table("users").insert(insert_payload).execute()
     except Exception as e:
-        # Handle unique constraint/race safely.
         msg = str(e).lower()
         if "duplicate" in msg or "unique" in msg:
             _delete_pending_row(email)
@@ -671,7 +665,6 @@ def verify_otp():
                     created_user["service_id"] = service_row.get("id")
         except Exception:
             app.logger.exception("Provider service creation/link failed for user %s", created_user.get("id"))
-            # Keep the account (already verified) but report a clear follow-up issue.
             _delete_pending_row(email)
             token = create_jwt_token(created_user["id"], created_user.get("role", "client"))
             user_payload = serialize_user(created_user)
@@ -701,6 +694,7 @@ def verify_otp():
         "token": token,
         "user": user_payload,
     }), 201
+
 
 @app.route("/auth/me", methods=["GET"])
 def get_current_user():
@@ -740,6 +734,7 @@ def update_profile():
     row = res.data[0]
     return jsonify({"user": serialize_user(row)}), 200
 
+
 @app.route("/auth/login", methods=["POST"])
 def login():
     data = request.get_json() or {}
@@ -767,7 +762,6 @@ def login():
 
 @app.route("/auth/account", methods=["DELETE"])
 def delete_account():
-    """Permanently delete the authenticated user and related branch/ticket data."""
     current, err = get_auth_user(required=True)
     if err:
         return err
@@ -861,8 +855,6 @@ def get_services():
     return jsonify(services), 200
 
 
-
-
 # ---------------------------------------------------------------------------
 # Ticket Booking, Listing & Cancellation Routes
 # ---------------------------------------------------------------------------
@@ -873,6 +865,11 @@ def book_ticket():
     service_id = str(data.get("serviceId") or "").strip()
     user_id = data.get("userId")
     guest_device_id = data.get("guestDeviceId")
+
+    if not user_id:
+        auth_user, _ = get_auth_user(required=False)
+        if auth_user:
+            user_id = auth_user.get("id")
 
     if not service_id:
         return jsonify({"message": "serviceId is required"}), 400
@@ -901,12 +898,21 @@ def book_ticket():
     now = datetime.now(timezone.utc)
     expected_dt = now + timedelta(minutes=est_wait)
 
+    guest_name = str(data.get("guestName") or "").strip()
+    if not guest_name and user_id:
+        u_res = supabase.table("users").select("full_name").eq("id", str(user_id)).limit(1).execute()
+        if u_res.data:
+            guest_name = (u_res.data[0].get("full_name") or "").strip()
+
     insert_payload = {
         "service_id": service_id,
         "service_name": service.get("name", ""),
         "category": f"{service.get('organization', '')} • Counter 1",
         "ticket_number": next_ticket_number,
         "queue_status": "active",
+        "visitor_name": guest_name or "App Client",
+        "source_type": str(data.get("sourceType") or "App"),
+        "qr_token": str(uuid.uuid4()),
         "ahead_of_you": ahead_of_you,
         "still_in_queue": waiting_count + 1,
         "est_wait_minutes": est_wait,
@@ -970,7 +976,7 @@ def cancel_ticket(ticket_id: str):
         return jsonify({"message": "Ticket not found"}), 404
 
     ticket_row = tkt_res.data[0]
-    was_active = (ticket_row.get("queue_status") or "active") == "active"
+    was_active = (ticket_row.get("queue_status") or "active").lower() in ("active", "waiting")
 
     updated_res = (
         supabase.table("tickets")
@@ -998,9 +1004,8 @@ def cancel_ticket(ticket_id: str):
     return jsonify({"ticket": serialize_ticket(row)}), 200
 
 
-
 # ---------------------------------------------------------------------------
-# Provider / queue compatibility endpoints (minimal for Flutter app)
+# Provider / queue compatibility endpoints
 # ---------------------------------------------------------------------------
 
 def _require_service_owner_or_provider(service_id: str, current_user: dict):
@@ -1011,7 +1016,6 @@ def _require_service_owner_or_provider(service_id: str, current_user: dict):
     if not svc.data:
         return jsonify({"message": "Service not found"}), 404
     row = svc.data[0]
-    # If schema has provider linkage columns, enforce them when present.
     owner = row.get("provider_id") or row.get("user_id") or row.get("owner_id")
     user_service = current_user.get("service_id")
     if owner and str(owner) != str(current_user.get("id")):
@@ -1043,7 +1047,6 @@ def provider_me_get():
         svc = supabase.table("services").select("*").eq("id", str(service_id)).limit(1).execute()
         service_row = svc.data[0] if svc.data else None
     if not service_row:
-        # Fallback: try provider linkage columns if they exist.
         try:
             svc = supabase.table("services").select("*").eq("provider_id", str(current.get("id"))).limit(1).execute()
             service_row = svc.data[0] if svc.data else None
@@ -1083,7 +1086,27 @@ def provider_me_patch():
     service_row = None
     if service_id:
         service_updates = {}
-        for src, dst in [("name", "name"), ("category", "category"), ("location", "location"), ("closesAt", "closes_at"), ("closes_at", "closes_at"), ("openCounters", "open_counters"), ("open_counters", "open_counters"), ("waitingCount", "waiting_count"), ("waiting_count", "waiting_count"), ("estWaitMinutes", "est_wait_minutes"), ("est_wait_minutes", "est_wait_minutes"), ("isOpen", "is_open"), ("is_open", "is_open"), ("isQueueActive", "is_queue_active"), ("is_queue_active", "is_queue_active")]:
+        for src, dst in [
+            ("name", "name"),
+            ("category", "category"),
+            ("location", "location"),
+            ("address", "address"),
+            ("wilaya", "wilaya"),
+            ("opensAt", "opens_at"),
+            ("opens_at", "opens_at"),
+            ("closesAt", "closes_at"),
+            ("closes_at", "closes_at"),
+            ("openCounters", "open_counters"),
+            ("open_counters", "open_counters"),
+            ("waitingCount", "waiting_count"),
+            ("waiting_count", "waiting_count"),
+            ("estWaitMinutes", "est_wait_minutes"),
+            ("est_wait_minutes", "est_wait_minutes"),
+            ("isOpen", "is_open"),
+            ("is_open", "is_open"),
+            ("isQueueActive", "is_queue_active"),
+            ("is_queue_active", "is_queue_active"),
+        ]:
             if src in service:
                 service_updates[dst] = service[src]
         if service_updates:
@@ -1157,14 +1180,16 @@ def provider_queue_patch_compat(service_id):
         return err2
     data = request.get_json() or {}
     updates = {}
-    if "isOpen" in data: updates["is_open"] = bool(data["isOpen"])
-    if "isQueueActive" in data: updates["is_queue_active"] = bool(data["isQueueActive"])
-    if "openCounters" in data: updates["open_counters"] = int(data["openCounters"])
-    if "waitingCount" in data: updates["waiting_count"] = int(data["waitingCount"])
-    if "nowServing" in data:
-        # no dedicated column in all schemas; ignore safely
-        pass
-    if "estWaitMinutes" in data: updates["est_wait_minutes"] = int(data["estWaitMinutes"])
+    if "isOpen" in data:
+        updates["is_open"] = bool(data["isOpen"])
+    if "isQueueActive" in data:
+        updates["is_queue_active"] = bool(data["isQueueActive"])
+    if "openCounters" in data:
+        updates["open_counters"] = int(data["openCounters"])
+    if "waitingCount" in data:
+        updates["waiting_count"] = int(data["waitingCount"])
+    if "estWaitMinutes" in data:
+        updates["est_wait_minutes"] = int(data["estWaitMinutes"])
     if not updates:
         return jsonify({"message": "No queue updates provided"}), 400
     res = supabase.table("services").update(updates).eq("id", str(service_id)).execute()
@@ -1182,10 +1207,14 @@ def provider_queue_settings(service_id):
         return err2
     data = request.get_json() or {}
     updates = {}
-    if "isOpen" in data: updates["is_open"] = bool(data["isOpen"])
-    if "isQueueActive" in data: updates["is_queue_active"] = bool(data["isQueueActive"])
-    if "openCounters" in data: updates["open_counters"] = int(data["openCounters"])
-    if "closesAt" in data: updates["closes_at"] = str(data["closesAt"])
+    if "isOpen" in data:
+        updates["is_open"] = bool(data["isOpen"])
+    if "isQueueActive" in data:
+        updates["is_queue_active"] = bool(data["isQueueActive"])
+    if "openCounters" in data:
+        updates["open_counters"] = int(data["openCounters"])
+    if "closesAt" in data:
+        updates["closes_at"] = str(data["closesAt"])
     if not updates:
         return jsonify({"message": "No settings provided"}), 400
     res = supabase.table("services").update(updates).eq("id", str(service_id)).execute()
@@ -1209,30 +1238,37 @@ def provider_add_walk_in(service_id):
     next_num = (int(max_res.data[0]["ticket_number"]) + 1) if max_res.data else 1
     row = {
         "service_id": str(service_id),
+        "service_name": svc_row.get("name", ""),
         "ticket_number": next_num,
         "queue_status": "waiting",
         "source_type": source_type,
         "visitor_name": name,
+        "qr_token": str(uuid.uuid4()),
         "created_at": now.isoformat(),
     }
     ins = supabase.table("tickets").insert(row).execute()
     ticket_row = ins.data[0] if ins.data else row
-    # bump waiting count
     try:
         waiting = int(svc_row.get("waiting_count") or 0) + 1
         supabase.table("services").update({"waiting_count": waiting, "est_wait_minutes": waiting * 2}).eq("id", str(service_id)).execute()
     except Exception:
         pass
-    return jsonify({"ticket": serialize_ticket(ticket_row), "visitor": {
-        "id": ticket_row.get("id"), "ticket": ticket_row.get("ticket_number"), "name": name, "type": source_type, "status": "Waiting"
-    }}), 201
+    return jsonify({
+        "ticket": serialize_ticket(ticket_row),
+        "visitor": {
+            "id": ticket_row.get("id"),
+            "ticket": ticket_row.get("ticket_number"),
+            "name": name,
+            "type": source_type,
+            "status": "Waiting",
+        },
+    }), 201
 
 
 def _get_next_waiting_ticket(service_id: str):
     res = supabase.table("tickets").select("*").eq("service_id", str(service_id)).in_("queue_status", ["waiting", "Active", "active"]).order("ticket_number", desc=False).limit(1).execute()
     if res.data:
         return res.data[0]
-    # fallback broader query
     res = supabase.table("tickets").select("*").eq("service_id", str(service_id)).order("ticket_number", desc=False).execute()
     for row in (res.data or []):
         st = str(row.get("queue_status") or "").lower()
@@ -1304,6 +1340,8 @@ def provider_skip_ticket(service_id, ticket_id):
         _dec_service_waiting(service_id)
     out = upd.data[0] if upd.data else {**row, "queue_status": "skipped", "action_at": now}
     return jsonify({"ticket": serialize_ticket(out)}), 200
+
+
 @app.route("/services/<service_id>/tickets/scan-qr", methods=["POST"])
 def provider_scan_ticket_qr(service_id: str):
     current, err = get_auth_user(required=True)
@@ -1318,7 +1356,6 @@ def provider_scan_ticket_qr(service_id: str):
     if not qr_token:
         return jsonify({"message": "QR token is required"}), 400
 
-    # Look up ticket by qr_token (with fallback to id for older tickets)
     res = supabase.table("tickets").select("*").eq("qr_token", qr_token).limit(1).execute()
     if not res.data:
         res = supabase.table("tickets").select("*").eq("id", qr_token).limit(1).execute()
@@ -1358,8 +1395,9 @@ def provider_scan_ticket_qr(service_id: str):
         "message": f"Ticket #{out.get('ticket_number')} verified!",
         "ticket": serialize_ticket(out, service_name=svc_row.get("name", "")),
     }), 200
+
+
 if __name__ == "__main__":
-    # Render/hosting provides PORT. Default 8080 for local development.
     port = int(os.getenv("PORT", "8080"))
     debug = os.getenv("FLASK_DEBUG", "0") == "1"
     app.run(host="0.0.0.0", port=port, debug=debug)

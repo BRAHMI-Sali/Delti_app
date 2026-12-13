@@ -15,7 +15,11 @@ enum TicketStatus {
 
   /// Parses a label, enum name or DB value. Defaults to active.
   static TicketStatus fromString(String? value) {
-    final v = (value ?? '').toLowerCase();
+    final v = (value ?? '').trim().toLowerCase();
+    if (v == 'waiting' || v == 'active') return TicketStatus.active;
+    if (v == 'served' || v == 'completed') return TicketStatus.completed;
+    if (v == 'skipped' || v == 'cancelled') return TicketStatus.cancelled;
+    if (v == 'suspended') return TicketStatus.suspended;
     for (final status in TicketStatus.values) {
       if (v == status.label.toLowerCase() || v == status.name) {
         return status;
@@ -34,6 +38,7 @@ class TicketModel extends Equatable {
     required this.serviceName,
     required this.queueStatus,
     required this.createdAt,
+    this.qrToken = '',
     this.category = '',
     this.aheadOfYou = 0,
     this.stillInQueue = 0,
@@ -45,10 +50,10 @@ class TicketModel extends Equatable {
   });
 
   final String id;
-
   final int ticketNumber;
   final String serviceId;
   final String serviceName;
+  final String qrToken;
 
   /// Subtitle shown in the UI, e.g. 'Algérie Poste • Counter 1'.
   final String category;
@@ -93,25 +98,41 @@ class TicketModel extends Equatable {
       return fallback;
     }
 
-    final rawStatus = map[SchemaKeys.queueStatus];
-    final rawCreated = map[SchemaKeys.createdAt];
+    final id = (map[SchemaKeys.id] ?? '').toString();
+    final rawStatus = map[SchemaKeys.queueStatus] ?? map['queue_status'];
+    final rawCreated = map[SchemaKeys.createdAt] ?? map['created_at'];
 
     return TicketModel(
-      id: (map[SchemaKeys.id] ?? '').toString(),
-      ticketNumber: asInt(map[SchemaKeys.ticketNumber], 0),
-      serviceId: (map[SchemaKeys.serviceId] ?? '').toString(),
-      serviceName: (map[SchemaKeys.serviceName] ?? 'Service').toString(),
+      id: id,
+      ticketNumber: asInt(
+        map[SchemaKeys.ticketNumber] ?? map['ticket_number'],
+        0,
+      ),
+      serviceId: (map[SchemaKeys.serviceId] ?? map['service_id'] ?? '')
+          .toString(),
+      serviceName:
+          (map[SchemaKeys.serviceName] ?? map['service_name'] ?? 'Service')
+              .toString(),
+      qrToken: (map[SchemaKeys.qrToken] ?? map['qr_token'] ?? id).toString(),
       category: (map['category'] ?? '').toString(),
       queueStatus: rawStatus is TicketStatus
           ? rawStatus
           : TicketStatus.fromString(rawStatus?.toString()),
-      aheadOfYou: asInt(map['aheadOfYou'], 0),
-      stillInQueue: asInt(map['stillInQueue'], 0),
-      remainingPlaces: asInt(map['remainingPlaces'], 0),
-      estWaitMinutes: asInt(map[SchemaKeys.estWaitMinutes], 0),
-      expectedTime: (map['expectedTime'] ?? '').toString(),
-      closesAt: (map[SchemaKeys.closesAt] ?? '17:00').toString(),
-      notifyMe: asBool(map['notifyMe'], true),
+      aheadOfYou: asInt(map['aheadOfYou'] ?? map['ahead_of_you'], 0),
+      stillInQueue: asInt(map['stillInQueue'] ?? map['still_in_queue'], 0),
+      remainingPlaces: asInt(
+        map['remainingPlaces'] ?? map['remaining_places'],
+        0,
+      ),
+      estWaitMinutes: asInt(
+        map[SchemaKeys.estWaitMinutes] ?? map['est_wait_minutes'],
+        0,
+      ),
+      expectedTime: (map['expectedTime'] ?? map['expected_time'] ?? '')
+          .toString(),
+      closesAt: (map[SchemaKeys.closesAt] ?? map['closes_at'] ?? '17:00')
+          .toString(),
+      notifyMe: asBool(map['notifyMe'] ?? map['notify_me'], true),
       createdAt: rawCreated is DateTime
           ? rawCreated
           : DateTime.tryParse(rawCreated?.toString() ?? '') ?? DateTime.now(),
@@ -124,6 +145,7 @@ class TicketModel extends Equatable {
     SchemaKeys.ticketNumber: ticketNumber,
     SchemaKeys.serviceId: serviceId,
     SchemaKeys.serviceName: serviceName,
+    SchemaKeys.qrToken: qrToken,
     'category': category,
     SchemaKeys.queueStatus: queueStatus.label,
     'aheadOfYou': aheadOfYou,
@@ -137,6 +159,7 @@ class TicketModel extends Equatable {
   };
 
   TicketModel copyWith({
+    String? qrToken,
     TicketStatus? queueStatus,
     int? aheadOfYou,
     int? stillInQueue,
@@ -150,6 +173,7 @@ class TicketModel extends Equatable {
       ticketNumber: ticketNumber,
       serviceId: serviceId,
       serviceName: serviceName,
+      qrToken: qrToken ?? this.qrToken,
       category: category,
       queueStatus: queueStatus ?? this.queueStatus,
       aheadOfYou: aheadOfYou ?? this.aheadOfYou,
@@ -169,6 +193,7 @@ class TicketModel extends Equatable {
     ticketNumber,
     serviceId,
     serviceName,
+    qrToken,
     category,
     queueStatus,
     aheadOfYou,

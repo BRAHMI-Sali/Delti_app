@@ -47,6 +47,7 @@ class SchemaKeys {
   static const String ticketNumber = 'ticketNumber';
   static const String serviceId = 'serviceId';
   static const String serviceName = 'serviceName';
+  static const String qrToken = 'qrToken';
   static const String queueStatus = 'queueStatus';
   static const String aheadOfYou = 'aheadOfYou';
   static const String stillInQueue = 'stillInQueue';
