@@ -277,7 +277,10 @@ class _ScanTicketScreenState extends State<ScanTicketScreen>
       final scannedBranch = ScannedBranch.parse(rawValue);
       if (scannedBranch != null) {
         final serviceId = scannedBranch.serviceId;
-        final services = context.read<ServiceCubit>().state.allServices;
+        final serviceCubit = context.read<ServiceCubit>();
+        await serviceCubit.loadServices();
+        final services = serviceCubit.state.allServices;
+
         ServiceModel? service;
         for (final candidate in services) {
           if (candidate.id.trim().toLowerCase() ==
@@ -287,7 +290,6 @@ class _ScanTicketScreenState extends State<ScanTicketScreen>
           }
         }
 
-        // Fallback if ServiceCubit hasn't loaded yet: build directly from QR payload.
         final orgLabel = scannedBranch.organization.isNotEmpty
             ? scannedBranch.organization
             : 'Delti Branch';

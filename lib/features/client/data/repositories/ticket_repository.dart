@@ -32,6 +32,30 @@ class TicketRepository {
     int remainingPlaces = 12,
     String? guestName,
   }) async {
+    // 1. Block duplicate active ticket locally first
+    final existingRows = await _localStore.getTickets();
+    for (final row in existingRows) {
+      final existing = TicketModel.fromMap(
+        Map<String, dynamic>.from(row as Map),
+      );
+      if (existing.isToday &&
+          existing.isInQueue &&
+          existing.serviceId.trim().toLowerCase() ==
+              service.id.trim().toLowerCase()) {
+        throw StateError(
+          'You already have active ticket #${existing.ticketNumber} for ${service.name}.',
+        );
+      }
+    }
+
+    // 2. Block if service is closed or paused
+    if (!service.isOpen) {
+      throw StateError('This branch is currently closed.');
+    }
+    if (!service.isQueueActive) {
+      throw StateError('This queue is currently paused.');
+    }
+
     final now = DateTime.now();
 
     if (apiGateway != null) {
@@ -53,8 +77,15 @@ class TicketRepository {
 
         await _localStore.upsertTicket(remoteTicket.toMap());
         return remoteTicket;
-      } catch (_) {
-        // Offline fallback continues below
+      } catch (e) {
+        final msg = e.toString().toLowerCase();
+        final isNetworkError = msg.contains('socketexception') ||
+            msg.contains('connection') ||
+            msg.contains('timeout') ||
+            msg.contains('failed host lookup');
+        if (!isNetworkError) {
+          rethrow;
+        }
       }
     }
 
@@ -184,21 +215,40 @@ class TicketRepository {
 
   /// Cancels the ticket on backend and marks the local row cancelled.
   Future<TicketModel?> cancelTicket(String id) async {
-    if (apiGateway != null && !id.startsWith('tkt_')) {
-      try {
-        await apiGateway!.cancelTicket(id);
-      } catch (_) {
-        // Still update local cache if offline
+    final existing = await getTicketById(id);
+    if (existing == null) return null;
+
+    if (apiGateway != null) {
+      String remoteId = id;
+      if (remoteId.startsWith('tkt_')) {
+        try {
+          final remoteList = await apiGateway!.fetchMyTickets();
+          for (final raw in remoteList) {
+            final map = Map<String, dynamic>.from(raw as Map);
+            if ((map[SchemaKeys.serviceId] ?? '').toString() ==
+                    existing.serviceId &&
+                (map[SchemaKeys.ticketNumber]?.toString() ?? '') ==
+                    existing.ticketNumber.toString()) {
+              remoteId = (map[SchemaKeys.id] ?? '').toString();
+              break;
+            }
+          }
+        } catch (_) {}
+      }
+
+      if (remoteId.isNotEmpty && !remoteId.startsWith('tkt_')) {
+        try {
+          await apiGateway!.cancelTicket(remoteId);
+        } catch (_) {
+          // Still update local cache if offline
+        }
       }
     }
 
-    final existing = await getTicketById(id);
-    if (existing == null) return null;
     final cancelled = existing.copyWith(queueStatus: TicketStatus.cancelled);
     await _localStore.upsertTicket(cancelled.toMap());
     return cancelled;
   }
-
   /// Recalculates position and wait from the counter's nowServing.
   /// Marks the ticket completed once its number is reached.
   Future<TicketModel?> updateQueuePosition(
@@ -345,7 +395,6 @@ class ScannedBranch {
     );
   }
 }
-
 /// A paper ticket decoded from a kiosk QR.
 /// Format: `serviceId|organization|serviceName|ticketNumber`
 class ScannedTicket {

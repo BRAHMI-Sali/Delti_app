@@ -38,16 +38,22 @@ class TicketCubit extends Cubit<TicketState> {
     try {
       final booked = await _repository.bookTicket(service);
       await _reload(lastBookedTicket: booked);
-    } catch (_) {
+    } catch (e) {
+      final cleanMsg = e
+          .toString()
+          .replaceFirst('Bad state: ', '')
+          .replaceFirst('Exception: ', '')
+          .trim();
       emit(
         state.copyWith(
           status: TicketLoadStatus.error,
-          errorMessage: 'Could not book a ticket. Please try again.',
+          errorMessage: cleanMsg.isNotEmpty
+              ? cleanMsg
+              : 'Could not book a ticket. Please try again.',
         ),
       );
     }
   }
-
   /// Saves a paper ticket from its scanned QR.
   Future<void> bookScannedTicket(
     ScannedTicket scanned, {
