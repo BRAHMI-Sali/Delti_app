@@ -1,9 +1,9 @@
+import 'package:delti_app/l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_style.dart';
-import 'package:delti_app/l10n/l10n.dart';
 
 void showWalkInModal(BuildContext context, Function(String) onAdd) {
   final controller = TextEditingController();
@@ -76,6 +76,7 @@ void showQrEnrollmentModal(
 ) {
   showModalBottomSheet(
     context: context,
+    isScrollControlled: true,
     backgroundColor: Colors.white,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -99,7 +100,7 @@ void showQrEnrollmentModal(
             // Branch QR Display Card
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 22),
+              padding: const EdgeInsets.symmetric(vertical: 20),
               decoration: BoxDecoration(
                 color: AppColors.scaffoldBackground,
                 borderRadius: BorderRadius.circular(20),
@@ -108,16 +109,22 @@ void showQrEnrollmentModal(
               child: Column(
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(14),
+                    padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(18),
                     ),
                     child: Builder(
                       builder: (_) {
-                        final serviceId = (service['id'] ?? '').toString().trim();
-                        final serviceName = (service['name'] ?? '').toString().trim();
-                        final organization = (service['organization'] ?? service['category'] ?? '').toString().trim();
+                        final serviceId =
+                            (service['id'] ?? '').toString().trim();
+                        final serviceName =
+                            (service['name'] ?? '').toString().trim();
+                        final organization = (service['organization'] ??
+                                service['category'] ??
+                                '')
+                            .toString()
+                            .trim();
                         // Stable branch QR payload (one per service/branch).
                         final qrData =
                             'delti://branch?serviceId=${Uri.encodeComponent(serviceId)}'
@@ -126,15 +133,16 @@ void showQrEnrollmentModal(
                         return QrImageView(
                           data: qrData,
                           version: QrVersions.auto,
-                          size: 110,
+                          size: 210,
+                          padding: const EdgeInsets.all(8),
                           backgroundColor: Colors.white,
                           eyeStyle: const QrEyeStyle(
                             eyeShape: QrEyeShape.square,
-                            color: AppColors.secondaryColor,
+                            color: Colors.black,
                           ),
                           dataModuleStyle: const QrDataModuleStyle(
                             dataModuleShape: QrDataModuleShape.square,
-                            color: AppColors.secondaryColor,
+                            color: Colors.black,
                           ),
                         );
                       },

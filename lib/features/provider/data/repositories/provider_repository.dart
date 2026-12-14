@@ -303,10 +303,11 @@ class ProviderRepository {
     return _syncAfterLocalChange(updated);
   }
 
-  Future<ProviderSyncReport> skipVisitor(
+ Future<ProviderSyncReport> skipVisitor(
     ProviderAccount account,
     String visitorId,
   ) async {
+    _ensureQueueCanMove(account);
     final visitor = account.visitors
         .where((v) => v.id == visitorId && v.isWaiting)
         .cast<ProviderVisitor?>()
@@ -355,9 +356,9 @@ class ProviderRepository {
     }
     try {
       final flushed = await _flushPending(account);
-      return _report(flushed, lastSyncedAt: DateTime.now());
+      final refreshed = await _tryRefreshFromRemote(flushed);
+      return _report(refreshed, lastSyncedAt: DateTime.now());
     } catch (_) {
-      // Local change is already saved; report failed sync.
       return _report(account);
     }
   }
@@ -401,13 +402,39 @@ class ProviderRepository {
     PendingOperation op,
   ) async {
     switch (op.type) {
-      case PendingOperationType.addWalkIn:
-        await _apiGateway.addProviderVisitor(
+    case PendingOperationType.addWalkIn:
+        final resp = await _apiGateway.addProviderVisitor(
           serviceId: account.service.id,
           name: (op.payload['name'] ?? '').toString(),
           type: (op.payload['type'] ?? 'Walk-in').toString(),
           idempotencyKey: op.idempotencyKey,
         );
+        final remoteVisitor = resp['visitor'] is Map
+            ? Map<String, dynamic>.from(resp['visitor'] as Map)
+            : (resp['ticket'] is Map
+                ? Map<String, dynamic>.from(resp['ticket'] as Map)
+                : const <String, dynamic>{});
+        final remoteId = (remoteVisitor['id'] ?? '').toString();
+        final localId = (op.payload['localId'] ?? '').toString();
+        if (remoteId.isNotEmpty && localId.isNotEmpty) {
+          final updatedVisitors = account.visitors.map((v) {
+            if (v.id != localId) return v;
+            return ProviderVisitor(
+              id: remoteId,
+              serviceId: v.serviceId,
+              ticketNumber: v.ticketNumber,
+              name: v.name,
+              type: v.type,
+              status: v.status,
+              createdAt: v.createdAt,
+              actionAt: v.actionAt,
+              counter: v.counter,
+            );
+          }).toList();
+          final updatedAccount = account.copyWith(visitors: updatedVisitors);
+          await _persist(updatedAccount);
+          return updatedAccount;
+        }
         return account;
       case PendingOperationType.callNext:
         await _apiGateway.callProviderNext(
@@ -456,14 +483,58 @@ class ProviderRepository {
       final remote = UserModel.fromMap(Map<String, dynamic>.from(response));
       if (remote.id.isNotEmpty && remote.id != account.user.id) return account;
       final mergedUser = _mergeUsers(remote, account.user);
-      final mergedService = remote.service != null
+      var mergedService = remote.service != null
           ? _withIdentity(remote.service!, mergedUser)
           : account.service;
+
+      var mergedVisitors = account.visitors;
+      try {
+        final queueResp = await _apiGateway.fetchProviderQueue(
+          serviceId: mergedService.id,
+        );
+        if (queueResp['service'] is Map) {
+          final freshService = ServiceModel.fromMap(
+            Map<String, dynamic>.from(queueResp['service'] as Map),
+          );
+          mergedService = _withIdentity(freshService, mergedUser);
+        }
+        final rawVisitors = queueResp['visitors'] ??
+            (queueResp['service'] is Map
+                ? (queueResp['service'] as Map)['visitors']
+                : null);
+        if (rawVisitors is List) {
+          mergedVisitors = rawVisitors.map((raw) {
+            final m = Map<String, dynamic>.from(raw as Map);
+            return ProviderVisitor(
+              id: (m['id'] ?? '').toString(),
+              serviceId: mergedService.id,
+              ticketNumber: (m['ticket'] ?? m['ticketNumber'] ?? 0) is num
+                  ? ((m['ticket'] ?? m['ticketNumber']) as num).toInt()
+                  : int.tryParse('${m['ticket'] ?? m['ticketNumber']}') ?? 0,
+              name: (m['name'] ?? 'Client').toString(),
+              type: (m['type'] ?? 'App').toString(),
+              status: ProviderVisitorStatus.fromString(
+                (m['status'] ?? 'Waiting').toString(),
+              ),
+              createdAt:
+                  DateTime.tryParse((m['createdAt'] ?? '').toString()) ??
+                  DateTime.now(),
+              actionAt: DateTime.tryParse((m['actionAt'] ?? '').toString()),
+              counter: m['counter'] is num
+                  ? (m['counter'] as num).toInt()
+                  : int.tryParse('${m['counter']}'),
+            );
+          }).toList();
+        }
+      } catch (_) {
+        // Keep existing visitors if queue fetch fails
+      }
+
       final refreshed = _syncStats(
         ProviderAccount(
           user: _userWithService(mergedUser, mergedService),
           service: mergedService,
-          visitors: account.visitors,
+          visitors: mergedVisitors,
         ),
       );
       await _persist(refreshed);
