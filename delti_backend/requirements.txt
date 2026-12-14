@@ -5,3 +5,4 @@ PyJWT
 python-dotenv
 supabase
 gunicorn
+firebase-admin>=6.5.0

@@ -1,8 +1,10 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../core/services/fcm_service.dart';
 import '../data/models/service_model.dart';
 import '../data/models/ticket_model.dart';
 import '../data/repositories/ticket_repository.dart';
+import '../presentation/logic/client_logic.dart';
 import 'ticket_state.dart';
 
 export 'ticket_state.dart';
@@ -14,11 +16,9 @@ class TicketCubit extends Cubit<TicketState> {
 
   final TicketRepository _repository;
 
-  /// Decodes a scanned ticket QR.
   static ScannedTicket? parseScannedQr(String rawValue) =>
       ScannedTicket.parse(rawValue);
 
-  /// Loads today's tickets.
   Future<void> loadTickets() async {
     emit(state.copyWith(status: TicketLoadStatus.loading, errorMessage: null));
     try {
@@ -33,28 +33,20 @@ class TicketCubit extends Cubit<TicketState> {
     }
   }
 
-  /// Books a ticket and saves it locally.
   Future<void> bookTicket(ServiceModel service) async {
     try {
       final booked = await _repository.bookTicket(service);
       await _reload(lastBookedTicket: booked);
-    } catch (e) {
-      final cleanMsg = e
-          .toString()
-          .replaceFirst('Bad state: ', '')
-          .replaceFirst('Exception: ', '')
-          .trim();
+    } catch (_) {
       emit(
         state.copyWith(
           status: TicketLoadStatus.error,
-          errorMessage: cleanMsg.isNotEmpty
-              ? cleanMsg
-              : 'Could not book a ticket. Please try again.',
+          errorMessage: 'Could not book a ticket. Please try again.',
         ),
       );
     }
   }
-  /// Saves a paper ticket from its scanned QR.
+
   Future<void> bookScannedTicket(
     ScannedTicket scanned, {
     int aheadOfYou = 0,
@@ -84,7 +76,6 @@ class TicketCubit extends Cubit<TicketState> {
     }
   }
 
-  /// Cancels a ticket; it moves to history.
   Future<void> cancelTicket(String ticketId) async {
     try {
       await _repository.cancelTicket(ticketId);
@@ -99,7 +90,6 @@ class TicketCubit extends Cubit<TicketState> {
     }
   }
 
-  /// Recomputes the position from the counter's now-serving number.
   Future<void> refreshQueuePosition(
     String ticketId, {
     required int nowServing,
@@ -120,6 +110,12 @@ class TicketCubit extends Cubit<TicketState> {
   Future<void> setNotifyMe(String ticketId, bool enabled) async {
     try {
       await _repository.setNotifyMe(ticketId, enabled);
+      await ClientLogic.syncTicketReminder(
+        ticketId: ticketId,
+        notifyMe: enabled,
+        notifyBeforeMinutes: ClientLogic.reminderMinutes,
+        fcmToken: FcmService.currentToken,
+      );
       await _reload();
     } catch (_) {
       emit(

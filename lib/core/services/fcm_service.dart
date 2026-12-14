@@ -7,17 +7,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import '../../features/client/presentation/logic/client_logic.dart';
 import '../../firebase_options.dart';
 
 /// Top-level background handler required by firebase_messaging.
-/// It must be a top-level function and have this pragma.
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  // Background isolate may not have Firebase initialized yet.
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  // For notification messages, Android/iOS system usually shows the
-  // notification automatically when app is in background/terminated.
-  // We avoid showing a duplicate local notification here.
   debugPrint('[FCM] Background message: ${message.messageId}');
 }
 
@@ -25,8 +21,11 @@ class FcmService {
   FcmService({
     required Future<void> Function(RemoteMessage message) onMessageReceived,
     required void Function(RemoteMessage message) onNotificationTap,
-  })  : _onMessageReceived = onMessageReceived,
-        _onNotificationTap = onNotificationTap;
+  }) : _onMessageReceived = onMessageReceived,
+       _onNotificationTap = onNotificationTap;
+
+  /// Holds the latest FCM token in memory so booking & reminder calls can send it.
+  static String? currentToken;
 
   final Future<void> Function(RemoteMessage message) _onMessageReceived;
   final void Function(RemoteMessage message) _onNotificationTap;
@@ -36,8 +35,8 @@ class FcmService {
       FlutterLocalNotificationsPlugin();
 
   static const AndroidNotificationChannel _channel = AndroidNotificationChannel(
-    'delti_alerts_channel', // id
-    'Delti Alerts', // name
+    'delti_alerts_channel',
+    'Delti Alerts',
     description: 'Queue and service alerts for Delti',
     importance: Importance.high,
   );
@@ -57,7 +56,6 @@ class FcmService {
   }
 
   Future<void> _requestPermission() async {
-    // On Android 13+ this triggers the POST_NOTIFICATIONS permission prompt.
     final NotificationSettings settings = await _messaging.requestPermission(
       alert: true,
       badge: true,
@@ -68,8 +66,9 @@ class FcmService {
   }
 
   Future<void> _initializeLocalNotifications() async {
-    const InitializationSettings initSettings =
-        InitializationSettings(android: _androidInit);
+    const InitializationSettings initSettings = InitializationSettings(
+      android: _androidInit,
+    );
 
     await _localNotifications.initialize(
       initSettings,
@@ -77,9 +76,12 @@ class FcmService {
         final payload = response.payload;
         if (payload == null || payload.isEmpty) return;
         try {
-          final Map<String, dynamic> data =
-              Map<String, dynamic>.from(jsonDecode(payload) as Map);
-          _onNotificationTap(RemoteMessage(data: data.map((k, v) => MapEntry(k, '$v'))));
+          final Map<String, dynamic> data = Map<String, dynamic>.from(
+            jsonDecode(payload) as Map,
+          );
+          _onNotificationTap(
+            RemoteMessage(data: data.map((k, v) => MapEntry(k, '$v'))),
+          );
         } catch (e) {
           debugPrint('[FCM] Invalid notification payload: $e');
         }
@@ -90,25 +92,31 @@ class FcmService {
   Future<void> _createAndroidChannel() async {
     final androidPlugin = _localNotifications
         .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>();
+          AndroidFlutterLocalNotificationsPlugin
+        >();
     await androidPlugin?.createNotificationChannel(_channel);
   }
 
   Future<void> _getAndLogToken() async {
     try {
       final String? token = await _messaging.getToken();
+      currentToken = token;
       debugPrint('[FCM] Device token: $token');
-      // In a real app this token would be sent to your backend so the server
-      // can target this device. We do NOT send it anywhere in this local app.
+      if (token != null && token.isNotEmpty) {
+        await ClientLogic.syncFcmToken(token);
+      }
     } catch (e) {
       debugPrint('[FCM] Could not get token: $e');
     }
   }
 
   void _listenForTokenRefresh() {
-    _messaging.onTokenRefresh.listen((String token) {
+    _messaging.onTokenRefresh.listen((String token) async {
+      currentToken = token;
       debugPrint('[FCM] Token refreshed: $token');
-      // Would be sent to backend in a real hosted setup.
+      if (token.isNotEmpty) {
+        await ClientLogic.syncFcmToken(token);
+      }
     });
   }
 
@@ -122,25 +130,27 @@ class FcmService {
 
   Future<void> _showForegroundNotification(RemoteMessage message) async {
     final RemoteNotification? notification = message.notification;
-    // If it's a pure data message with no notification payload, still show a
-    // simple local notification when title/body are present in data.
     final String title =
         notification?.title ?? (message.data['title']?.toString() ?? 'Delti');
     final String body =
-        notification?.body ?? (message.data['body']?.toString() ?? 'You have a new alert.');
+        notification?.body ??
+        (message.data['body']?.toString() ?? 'You have a new alert.');
 
     if (title.isEmpty && body.isEmpty) return;
 
-    final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
-      _channel.id,
-      _channel.name,
-      channelDescription: _channel.description,
-      importance: Importance.high,
-      priority: Priority.high,
-      icon: '@mipmap/ic_launcher',
-    );
+    final AndroidNotificationDetails androidDetails =
+        AndroidNotificationDetails(
+          _channel.id,
+          _channel.name,
+          channelDescription: _channel.description,
+          importance: Importance.high,
+          priority: Priority.high,
+          icon: '@mipmap/ic_launcher',
+        );
 
-    final NotificationDetails details = NotificationDetails(android: androidDetails);
+    final NotificationDetails details = NotificationDetails(
+      android: androidDetails,
+    );
 
     await _localNotifications.show(
       message.hashCode,
@@ -159,7 +169,6 @@ class FcmService {
   }
 
   Future<void> _handleInitialMessage() async {
-    // App was launched from terminated state by tapping a notification.
     final RemoteMessage? message = await _messaging.getInitialMessage();
     if (message != null) {
       debugPrint('[FCM] Initial message: ${message.messageId}');

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/config/api_config.dart';
 import '../../../../core/database/session_storage.dart';
+import '../../../../core/services/fcm_service.dart';
 
 class ClientLogic {
   static final SessionStorage _storage = SessionStorage();
@@ -26,7 +27,6 @@ class ClientLogic {
   static Map<String, dynamic>? get activeTicket =>
       _myTicketsToday.isNotEmpty ? _myTicketsToday.first : null;
 
-  /// Combines this week's history tickets and today's tickets (deduplicated by id).
   static List get _thisWeekTickets {
     final Map<String, Map<String, dynamic>> byId = {};
 
@@ -51,7 +51,6 @@ class ClientLogic {
 
   static int get weeklyTicketsCount => _thisWeekTickets.length;
 
-  /// Total waiting minutes saved across all of the user's tickets this week.
   static int get weeklyMinutesSaved {
     int totalMinutes = 0;
     for (final ticket in _thisWeekTickets) {
@@ -68,7 +67,6 @@ class ClientLogic {
     return totalMinutes;
   }
 
-  /// Formatted string for the Profile stats card (e.g., "0.0 h", "45 min", "2.8 h").
   static String get weeklyTimeSavedFormatted {
     final int mins = weeklyMinutesSaved;
     if (mins <= 0) return '0.0 h';
@@ -78,7 +76,7 @@ class ClientLogic {
   }
 
   static int get reminderMinutes =>
-      (_currentClient['reminderMinutes'] as int?) ?? 5;
+      (_currentClient['reminderMinutes'] as int?) ?? 15;
 
   static bool get hasUnreadAlerts =>
       activeAlerts.any((a) => a['isRead'] == false);
@@ -104,11 +102,52 @@ class ClientLogic {
     };
   }
 
+  /// Sends the device's FCM push token to the backend.
+  static Future<void> syncFcmToken(String fcmToken) async {
+    if (fcmToken.isEmpty) return;
+    try {
+      await _dio.post(
+        '/users/fcm-token',
+        data: {'fcmToken': fcmToken},
+        options: _authToken != null && _authToken!.isNotEmpty
+            ? Options(headers: {'Authorization': 'Bearer $_authToken'})
+            : null,
+      );
+    } catch (_) {}
+  }
+
+  /// Sends the ticket's reminder toggle and chosen lead-time minutes to the backend.
+  static Future<void> syncTicketReminder({
+    required String ticketId,
+    bool? notifyMe,
+    int? notifyBeforeMinutes,
+    String? fcmToken,
+  }) async {
+    if (ticketId.isEmpty) return;
+    try {
+      await _dio.patch(
+        '/tickets/$ticketId/reminder',
+        data: {
+          if (notifyMe != null) 'notifyMe': notifyMe,
+          if (notifyBeforeMinutes != null)
+            'notifyBeforeMinutes': notifyBeforeMinutes,
+          if (fcmToken != null && fcmToken.isNotEmpty) 'fcmToken': fcmToken,
+        },
+        options: _authToken != null && _authToken!.isNotEmpty
+            ? Options(headers: {'Authorization': 'Bearer $_authToken'})
+            : null,
+      );
+    } catch (_) {}
+  }
+
   static Future<void> loadClient() async {
     final saved = await _storage.getUser();
     if (saved != null && saved.isNotEmpty) {
       _authToken = (saved['token'] ?? saved['access_token'])?.toString();
       _currentClient = _normalizeUser(Map<String, dynamic>.from(saved));
+      if (FcmService.currentToken != null) {
+        await syncFcmToken(FcmService.currentToken!);
+      }
     }
   }
 
@@ -123,6 +162,9 @@ class ClientLogic {
       'token': token,
     };
     await _storage.saveSession(_currentClient);
+    if (FcmService.currentToken != null) {
+      await syncFcmToken(FcmService.currentToken!);
+    }
   }
 
   static Future<void> refreshProfile() async {
@@ -147,9 +189,7 @@ class ClientLogic {
         };
         await _storage.saveSession(_currentClient);
       }
-    } catch (_) {
-      // Keep locally cached data if offline or endpoint not added yet
-    }
+    } catch (_) {}
   }
 
   static Future<void> logout() async {
@@ -233,9 +273,7 @@ class ClientLogic {
         if (data is Map && data['message'] != null) {
           return data['message'].toString();
         }
-      } catch (_) {
-        // Fallback to local persistence if offline
-      }
+      } catch (_) {}
     }
 
     _currentClient['fullName'] = cleanedName;
@@ -296,6 +334,17 @@ class ClientLogic {
     _currentClient['reminderMinutes'] = minutes;
     await _storage.saveSession(_currentClient);
     syncAlertsWithTickets();
+
+    for (final ticket in _myTicketsToday) {
+      final ticketId = ticket['id']?.toString() ?? '';
+      if (ticketId.isNotEmpty) {
+        await syncTicketReminder(
+          ticketId: ticketId,
+          notifyBeforeMinutes: minutes,
+          fcmToken: FcmService.currentToken,
+        );
+      }
+    }
   }
 
   static void syncAlertsWithTickets() {
@@ -339,6 +388,16 @@ class ClientLogic {
   }) {
     ticket['notifyMe'] = isEnabled;
     syncAlertsWithTickets();
+
+    final ticketId = ticket['id']?.toString() ?? '';
+    if (ticketId.isNotEmpty) {
+      syncTicketReminder(
+        ticketId: ticketId,
+        notifyMe: isEnabled,
+        notifyBeforeMinutes: reminderMinutes,
+        fcmToken: FcmService.currentToken,
+      );
+    }
   }
 
   static void cancelTicket(String? ticketId) {
