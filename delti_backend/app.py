@@ -879,6 +879,34 @@ def book_ticket():
         return jsonify({"message": "Service branch not found"}), 404
 
     service = svc_res.data[0]
+
+    # 1. Block booking if branch is closed or queue is paused
+    if not bool(service.get("is_open", True)):
+        return jsonify({"message": "This branch is currently closed."}), 400
+    if not bool(service.get("is_queue_active", True)):
+        return jsonify({"message": "This queue is currently paused by the provider."}), 400
+
+    # 2. Prevent duplicate active tickets for the same service
+    if user_id or guest_device_id:
+        dup_query = (
+            supabase.table("tickets")
+            .select("*")
+            .eq("service_id", service_id)
+            .in_("queue_status", ["active", "waiting", "Active", "Waiting"])
+        )
+        if user_id:
+            dup_query = dup_query.eq("user_id", str(user_id))
+        else:
+            dup_query = dup_query.eq("guest_device_id", str(guest_device_id))
+
+        existing_active = dup_query.limit(1).execute()
+        if existing_active.data:
+            existing_tkt = existing_active.data[0]
+            return jsonify({
+                "message": f"You already have active ticket #{existing_tkt.get('ticket_number')} for this service.",
+                "ticket": serialize_ticket(existing_tkt, service_name=service.get("name", "")),
+            }), 409
+
     now_serving = int(service.get("now_serving", 0))
     waiting_count = int(service.get("waiting_count", 0))
 
@@ -1148,7 +1176,11 @@ def provider_queue_get(service_id):
     visitors = []
     for t in tickets:
         status = (t.get("queue_status") or "waiting").lower()
-        ui_status = "Waiting" if ("wait" in status or "active" in status) else ("Served" if ("served" in status or "completed" in status) else "Skipped")
+        ui_status = (
+            "Waiting"
+            if ("wait" in status or "active" in status)
+            else ("Served" if ("served" in status or "completed" in status) else "Skipped")
+        )
         visitors.append({
             "id": t.get("id"),
             "ticket": t.get("ticket_number"),
@@ -1213,6 +1245,10 @@ def provider_queue_settings(service_id):
         updates["is_queue_active"] = bool(data["isQueueActive"])
     if "openCounters" in data:
         updates["open_counters"] = int(data["openCounters"])
+    if "allowWalkIns" in data:
+        updates["allow_walk_ins"] = bool(data["allowWalkIns"])
+    if "opensAt" in data:
+        updates["opens_at"] = str(data["opensAt"])
     if "closesAt" in data:
         updates["closes_at"] = str(data["closesAt"])
     if not updates:
@@ -1291,7 +1327,7 @@ def provider_call_next(service_id):
     current, err = get_auth_user(required=True)
     if err:
         return err
-    _, err2 = _require_service_owner_or_provider(service_id, current)
+    svc_row, err2 = _require_service_owner_or_provider(service_id, current)
     if err2:
         return err2
     row = _get_next_waiting_ticket(service_id)
@@ -1300,6 +1336,12 @@ def provider_call_next(service_id):
     now = datetime.now(timezone.utc).isoformat()
     upd = supabase.table("tickets").update({"queue_status": "served", "action_at": now}).eq("id", row["id"]).execute()
     _dec_service_waiting(service_id)
+    try:
+        ticket_num = int(row.get("ticket_number") or 0)
+        if ticket_num > int(svc_row.get("now_serving") or 0):
+            supabase.table("services").update({"now_serving": ticket_num}).eq("id", str(service_id)).execute()
+    except Exception:
+        pass
     out = upd.data[0] if upd.data else {**row, "queue_status": "served", "action_at": now}
     return jsonify({"ticket": serialize_ticket(out)}), 200
 
