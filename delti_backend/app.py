@@ -30,8 +30,6 @@ if not SUPABASE_URL or not SUPABASE_KEY:
 
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
-# Persistent pending verification store (Supabase table: pending_verifications).
-# Fallback is used only when the table is unavailable (local/dev safety).
 PENDING_OTPS_FALLBACK: dict[str, dict] = {}
 OTP_EXPIRES_MINUTES = 5
 OTP_RESEND_COOLDOWN_SECONDS = 60
@@ -159,7 +157,7 @@ def _sanitize_service_payload(service: dict | None) -> dict | None:
     name = str(service.get("name") or "").strip()
     if not name:
         return None
-    payload = {
+    return {
         "name": name,
         "organization": str(service.get("organization") or service.get("category") or "Other").strip() or "Other",
         "category": str(service.get("category") or "other").strip().lower() or "other",
@@ -171,47 +169,29 @@ def _sanitize_service_payload(service: dict | None) -> dict | None:
         "is_queue_active": bool(service.get("isQueueActive", service.get("is_queue_active", True))),
         "now_serving": int(service.get("nowServing", service.get("now_serving", 0)) or 0),
         "waiting_count": int(service.get("waitingCount", service.get("waiting_count", 0)) or 0),
-        "est_wait_minutes": int(service.get("estWaitMinutes", service.get("est_wait_minutes", 0)) or 0),
+        "avg_service_minutes": int(service.get("avgServiceMinutes", service.get("avg_service_minutes", 10)) or 10),
         "open_counters": int(service.get("openCounters", service.get("open_counters", 1)) or 1),
-        "allow_walk_ins": bool(service.get("allowWalkIns", service.get("allow_walk_ins", True))),
     }
-    return payload
 
 
 def _create_service_for_provider(user_id: str, service_payload: dict) -> dict | None:
-    payload = dict(service_payload)
-    candidates = [
-        {**payload, "provider_id": str(user_id)},
-        {**payload, "user_id": str(user_id)},
-        payload,
-    ]
-    last_error = None
-    for candidate in candidates:
-        try:
-            res = supabase.table("services").insert(candidate).execute()
-            if res.data:
-                return res.data[0]
-        except Exception as e:
-            last_error = e
-            continue
-    if last_error:
-        raise last_error
-    return None
+    payload = {**service_payload, "provider_id": str(user_id)}
+    res = supabase.table("services").insert(payload).execute()
+    return res.data[0] if res.data else None
 
 
 def _link_provider_to_service(user_id: str, service_id: str) -> dict | None:
-    for field in ("service_id",):
-        try:
-            res = (
-                supabase.table("users")
-                .update({field: str(service_id)})
-                .eq("id", str(user_id))
-                .execute()
-            )
-            if res.data:
-                return res.data[0]
-        except Exception:
-            continue
+    try:
+        res = (
+            supabase.table("users")
+            .update({"service_id": str(service_id)})
+            .eq("id", str(user_id))
+            .execute()
+        )
+        if res.data:
+            return res.data[0]
+    except Exception:
+        pass
     return None
 
 
@@ -375,9 +355,13 @@ def get_auth_user(required: bool = True):
 
 
 def serialize_service(row: dict) -> dict:
+    waiting = int(row.get("waiting_count") or 0)
+    avg_mins = int(row.get("avg_service_minutes") or 10)
+    counters = max(1, int(row.get("open_counters") or 1))
+    est_wait = int(round((waiting * avg_mins) / counters)) if waiting > 0 else 0
     return {
         "id": str(row.get("id", "")),
-        "providerId": str(row.get("provider_id") or row.get("user_id") or ""),
+        "providerId": str(row.get("provider_id") or ""),
         "name": row.get("name", ""),
         "organization": row.get("organization", ""),
         "category": row.get("category", "other"),
@@ -385,18 +369,20 @@ def serialize_service(row: dict) -> dict:
         "address": row.get("address", ""),
         "opensAt": row.get("opens_at", "08:00"),
         "closesAt": row.get("closes_at", "17:00"),
-        "nowServing": int(row.get("now_serving", 0)),
-        "waitingCount": int(row.get("waiting_count", 0)),
-        "estWaitMinutes": int(row.get("est_wait_minutes", 0)),
+        "nowServing": int(row.get("now_serving") or 0),
+        "lastIssuedTicket": int(row.get("last_issued_ticket") or 0),
+        "waitingCount": waiting,
+        "estWaitMinutes": est_wait,
+        "avgServiceMinutes": avg_mins,
         "isOpen": bool(row.get("is_open", True)),
         "isQueueActive": bool(row.get("is_queue_active", True)),
-        "openCounters": int(row.get("open_counters", 1)),
-        "allowWalkIns": bool(row.get("allow_walk_ins", True)),
+        "openCounters": counters,
+        "allowWalkIns": True,
     }
 
 
-def serialize_ticket(row: dict, service_name: str = "", closes_at: str = "17:00") -> dict:
-    raw_status = str(row.get("queue_status") or row.get("status") or "active").lower()
+def serialize_ticket(row: dict, service_name: str = "", closes_at: str = "17:00", still_in_queue: int | None = None) -> dict:
+    raw_status = str(row.get("queue_status") or "Active").lower()
     if raw_status in ("waiting", "active"):
         normalized_status = "Active"
     elif raw_status in ("served", "completed"):
@@ -406,23 +392,28 @@ def serialize_ticket(row: dict, service_name: str = "", closes_at: str = "17:00"
     else:
         normalized_status = raw_status.capitalize()
 
+    est_wait = int(row.get("est_wait_minutes") or 0)
+    ahead = int(row.get("ahead_of_you") or 0)
+    created_dt = _parse_iso_dt(row.get("created_at")) or _utcnow()
+    expected_dt = created_dt + timedelta(minutes=est_wait)
+
     return {
         "id": str(row.get("id", "")),
         "qrToken": str(row.get("qr_token") or row.get("id") or ""),
-        "ticketNumber": int(row.get("ticket_number", 1)),
+        "ticketNumber": int(row.get("ticket_number") or 1),
         "serviceId": str(row.get("service_id", "")),
         "serviceName": row.get("service_name") or service_name,
         "category": row.get("category", ""),
         "queueStatus": normalized_status,
-        "aheadOfYou": int(row.get("ahead_of_you", 0)),
-        "stillInQueue": int(row.get("still_in_queue", 0)),
-        "remainingPlaces": int(row.get("remaining_places", 12)),
-        "estWaitMinutes": int(row.get("est_wait_minutes", 0)),
-        "expectedTime": row.get("expected_time", ""),
-        "closesAt": row.get("closes_at") or closes_at,
+        "aheadOfYou": ahead,
+        "stillInQueue": still_in_queue if still_in_queue is not None else max(ahead + 1, 1),
+        "remainingPlaces": 12,
+        "estWaitMinutes": est_wait,
+        "expectedTime": expected_dt.strftime("%H:%M"),
+        "closesAt": closes_at,
         "notifyMe": bool(row.get("notify_me", True)),
         "verifiedAt": row.get("verified_at"),
-        "createdAt": row.get("created_at") or datetime.now(timezone.utc).isoformat(),
+        "createdAt": row.get("created_at") or _utcnow_iso(),
     }
 
 
@@ -631,6 +622,7 @@ def verify_otp():
     if existing.data:
         _delete_pending_row(email)
         return jsonify({"message": "This email is already registered. Please log in."}), 409
+
     insert_payload = {
         "full_name": full_name,
         "email": email,
@@ -668,9 +660,6 @@ def verify_otp():
             _delete_pending_row(email)
             token = create_jwt_token(created_user["id"], created_user.get("role", "client"))
             user_payload = serialize_user(created_user)
-            if service_row:
-                user_payload["serviceId"] = str(service_row.get("id"))
-                user_payload["service"] = serialize_service(service_row)
             return jsonify({
                 "token": token,
                 "user": user_payload,
@@ -731,8 +720,7 @@ def update_profile():
     if not res.data:
         return jsonify({"message": "User not found"}), 404
 
-    row = res.data[0]
-    return jsonify({"user": serialize_user(row)}), 200
+    return jsonify({"user": serialize_user(res.data[0])}), 200
 
 
 @app.route("/auth/login", methods=["POST"])
@@ -782,14 +770,9 @@ def delete_account():
         if role == "provider":
             service_id = current.get("service_id")
             if not service_id:
-                try:
-                    svc_res = supabase.table("services").select("id").eq("provider_id", user_id).limit(1).execute()
-                    if not svc_res.data:
-                        svc_res = supabase.table("services").select("id").eq("user_id", user_id).limit(1).execute()
-                    if svc_res.data:
-                        service_id = str(svc_res.data[0]["id"])
-                except Exception:
-                    pass
+                svc_res = supabase.table("services").select("id").eq("provider_id", user_id).limit(1).execute()
+                if svc_res.data:
+                    service_id = str(svc_res.data[0]["id"])
 
             if service_id:
                 try:
@@ -880,7 +863,7 @@ def book_ticket():
 
     service = svc_res.data[0]
 
-    # 1. Block booking if branch is closed or queue is paused
+    # 1. Reject if branch is closed or queue is paused
     if not bool(service.get("is_open", True)):
         return jsonify({"message": "This branch is currently closed."}), 400
     if not bool(service.get("is_queue_active", True)):
@@ -892,7 +875,7 @@ def book_ticket():
             supabase.table("tickets")
             .select("*")
             .eq("service_id", service_id)
-            .in_("queue_status", ["active", "waiting", "Active", "Waiting"])
+            .in_("queue_status", ["Active", "active", "waiting", "Waiting"])
         )
         if user_id:
             dup_query = dup_query.eq("user_id", str(user_id))
@@ -907,8 +890,11 @@ def book_ticket():
                 "ticket": serialize_ticket(existing_tkt, service_name=service.get("name", "")),
             }), 409
 
-    now_serving = int(service.get("now_serving", 0))
-    waiting_count = int(service.get("waiting_count", 0))
+    now_serving = int(service.get("now_serving") or 0)
+    last_issued = int(service.get("last_issued_ticket") or 0)
+    waiting_count = int(service.get("waiting_count") or 0)
+    avg_service_minutes = int(service.get("avg_service_minutes") or 10)
+    open_counters = max(1, int(service.get("open_counters") or 1))
 
     last_tkt = (
         supabase.table("tickets")
@@ -918,34 +904,31 @@ def book_ticket():
         .limit(1)
         .execute()
     )
-    highest_num = int(last_tkt.data[0]["ticket_number"]) if last_tkt.data else now_serving
-    next_ticket_number = max(now_serving + waiting_count + 1, highest_num + 1)
+    highest_num = int(last_tkt.data[0]["ticket_number"]) if last_tkt.data else 0
+    next_ticket_number = max(now_serving + 1, last_issued + 1, highest_num + 1)
     ahead_of_you = max(0, next_ticket_number - now_serving - 1)
-    est_wait = ahead_of_you * 2
+    est_wait = int(round((ahead_of_you * avg_service_minutes) / open_counters))
 
-    now = datetime.now(timezone.utc)
-    expected_dt = now + timedelta(minutes=est_wait)
-
-    guest_name = str(data.get("guestName") or "").strip()
-    if not guest_name and user_id:
+    now = _utcnow()
+    display_name = str(data.get("guestName") or "").strip()
+    if not display_name and user_id:
         u_res = supabase.table("users").select("full_name").eq("id", str(user_id)).limit(1).execute()
         if u_res.data:
-            guest_name = (u_res.data[0].get("full_name") or "").strip()
+            display_name = (u_res.data[0].get("full_name") or "").strip()
 
+    # Exact columns matching public.tickets schema
     insert_payload = {
         "service_id": service_id,
         "service_name": service.get("name", ""),
         "category": f"{service.get('organization', '')} • Counter 1",
         "ticket_number": next_ticket_number,
-        "queue_status": "active",
-        "visitor_name": guest_name or "App Client",
+        "queue_status": "Active",
+        "guest_name": display_name or "Guest",
+        "visitor_name": display_name or "App Client",
         "source_type": str(data.get("sourceType") or "App"),
         "qr_token": str(uuid.uuid4()),
         "ahead_of_you": ahead_of_you,
-        "still_in_queue": waiting_count + 1,
         "est_wait_minutes": est_wait,
-        "expected_time": expected_dt.strftime("%H:%M"),
-        "closes_at": service.get("closes_at", "17:00"),
         "created_at": now.isoformat(),
     }
     if user_id:
@@ -953,19 +936,30 @@ def book_ticket():
     if guest_device_id:
         insert_payload["guest_device_id"] = str(guest_device_id)
 
-    tkt_res = supabase.table("tickets").insert(insert_payload).execute()
+    try:
+        tkt_res = supabase.table("tickets").insert(insert_payload).execute()
+    except Exception as e:
+        app.logger.exception("Ticket insert failed")
+        return jsonify({"message": f"Failed to book ticket: {e}"}), 500
+
     if not tkt_res.data:
         return jsonify({"message": "Failed to book ticket"}), 500
 
-    supabase.table("services").update({
-        "waiting_count": waiting_count + 1,
-        "est_wait_minutes": (waiting_count + 1) * 2,
-    }).eq("id", service_id).execute()
+    new_waiting = waiting_count + 1
+    try:
+        supabase.table("services").update({
+            "waiting_count": new_waiting,
+            "last_issued_ticket": next_ticket_number,
+            "updated_at": now.isoformat(),
+        }).eq("id", service_id).execute()
+    except Exception:
+        pass
 
     ticket = serialize_ticket(
         tkt_res.data[0],
         service_name=service.get("name", ""),
         closes_at=service.get("closes_at", "17:00"),
+        still_in_queue=new_waiting,
     )
     return jsonify({"ticket": ticket}), 201
 
@@ -1008,7 +1002,7 @@ def cancel_ticket(ticket_id: str):
 
     updated_res = (
         supabase.table("tickets")
-        .update({"queue_status": "cancelled"})
+        .update({"queue_status": "Cancelled"})
         .eq("id", ticket_id)
         .execute()
     )
@@ -1022,13 +1016,13 @@ def cancel_ticket(ticket_id: str):
             .execute()
         )
         if svc_res.data:
-            new_waiting = max(0, int(svc_res.data[0].get("waiting_count", 1)) - 1)
+            new_waiting = max(0, int(svc_res.data[0].get("waiting_count") or 0) - 1)
             supabase.table("services").update({
                 "waiting_count": new_waiting,
-                "est_wait_minutes": new_waiting * 2,
+                "updated_at": _utcnow_iso(),
             }).eq("id", ticket_row["service_id"]).execute()
 
-    row = updated_res.data[0] if updated_res.data else {**ticket_row, "queue_status": "cancelled"}
+    row = updated_res.data[0] if updated_res.data else {**ticket_row, "queue_status": "Cancelled"}
     return jsonify({"ticket": serialize_ticket(row)}), 200
 
 
@@ -1044,7 +1038,7 @@ def _require_service_owner_or_provider(service_id: str, current_user: dict):
     if not svc.data:
         return jsonify({"message": "Service not found"}), 404
     row = svc.data[0]
-    owner = row.get("provider_id") or row.get("user_id") or row.get("owner_id")
+    owner = row.get("provider_id")
     user_service = current_user.get("service_id")
     if owner and str(owner) != str(current_user.get("id")):
         return jsonify({"message": "Not allowed for this service"}), 403
@@ -1117,7 +1111,6 @@ def provider_me_patch():
         for src, dst in [
             ("name", "name"),
             ("category", "category"),
-            ("location", "location"),
             ("address", "address"),
             ("wilaya", "wilaya"),
             ("opensAt", "opens_at"),
@@ -1128,8 +1121,8 @@ def provider_me_patch():
             ("open_counters", "open_counters"),
             ("waitingCount", "waiting_count"),
             ("waiting_count", "waiting_count"),
-            ("estWaitMinutes", "est_wait_minutes"),
-            ("est_wait_minutes", "est_wait_minutes"),
+            ("avgServiceMinutes", "avg_service_minutes"),
+            ("avg_service_minutes", "avg_service_minutes"),
             ("isOpen", "is_open"),
             ("is_open", "is_open"),
             ("isQueueActive", "is_queue_active"),
@@ -1138,6 +1131,7 @@ def provider_me_patch():
             if src in service:
                 service_updates[dst] = service[src]
         if service_updates:
+            service_updates["updated_at"] = _utcnow_iso()
             upd = supabase.table("services").update(service_updates).eq("id", str(service_id)).execute()
             service_row = upd.data[0] if upd.data else None
         if not service_row:
@@ -1156,26 +1150,17 @@ def provider_queue_get(service_id):
     if err2:
         return err2
 
-    try:
-        tickets = (
-            supabase.table("tickets")
-            .select("id, ticket_number, queue_status, visitor_name, source_type, created_at, counter, action_at")
-            .eq("service_id", str(service_id))
-            .order("ticket_number", desc=False)
-            .execute()
-        ).data or []
-    except Exception:
-        tickets = (
-            supabase.table("tickets")
-            .select("*")
-            .eq("service_id", str(service_id))
-            .order("ticket_number", desc=False)
-            .execute()
-        ).data or []
+    tickets = (
+        supabase.table("tickets")
+        .select("*")
+        .eq("service_id", str(service_id))
+        .order("ticket_number", desc=False)
+        .execute()
+    ).data or []
 
     visitors = []
     for t in tickets:
-        status = (t.get("queue_status") or "waiting").lower()
+        status = (t.get("queue_status") or "Active").lower()
         ui_status = (
             "Waiting"
             if ("wait" in status or "active" in status)
@@ -1185,11 +1170,11 @@ def provider_queue_get(service_id):
             "id": t.get("id"),
             "ticket": t.get("ticket_number"),
             "ticketNumber": t.get("ticket_number"),
-            "name": t.get("visitor_name") or "Client",
+            "name": t.get("visitor_name") or t.get("guest_name") or "Client",
             "type": t.get("source_type") or "App",
             "status": ui_status,
-            "counter": t.get("counter"),
-            "actionAt": t.get("action_at"),
+            "counter": t.get("counter_number"),
+            "actionAt": t.get("served_at") or t.get("completed_at"),
             "createdAt": t.get("created_at"),
         })
 
@@ -1220,10 +1205,9 @@ def provider_queue_patch_compat(service_id):
         updates["open_counters"] = int(data["openCounters"])
     if "waitingCount" in data:
         updates["waiting_count"] = int(data["waitingCount"])
-    if "estWaitMinutes" in data:
-        updates["est_wait_minutes"] = int(data["estWaitMinutes"])
     if not updates:
         return jsonify({"message": "No queue updates provided"}), 400
+    updates["updated_at"] = _utcnow_iso()
     res = supabase.table("services").update(updates).eq("id", str(service_id)).execute()
     row = res.data[0] if res.data else {"id": service_id, **updates}
     return jsonify({"service": serialize_service(row)}), 200
@@ -1245,14 +1229,13 @@ def provider_queue_settings(service_id):
         updates["is_queue_active"] = bool(data["isQueueActive"])
     if "openCounters" in data:
         updates["open_counters"] = int(data["openCounters"])
-    if "allowWalkIns" in data:
-        updates["allow_walk_ins"] = bool(data["allowWalkIns"])
     if "opensAt" in data:
         updates["opens_at"] = str(data["opensAt"])
     if "closesAt" in data:
         updates["closes_at"] = str(data["closesAt"])
     if not updates:
         return jsonify({"message": "No settings provided"}), 400
+    updates["updated_at"] = _utcnow_iso()
     res = supabase.table("services").update(updates).eq("id", str(service_id)).execute()
     row = res.data[0] if res.data else {"id": service_id, **updates}
     return jsonify({"service": serialize_service(row)}), 200
@@ -1269,15 +1252,21 @@ def provider_add_walk_in(service_id):
     data = request.get_json() or {}
     name = (data.get("name") or "Walk-in").strip() or "Walk-in"
     source_type = (data.get("type") or "Walk-in").strip() or "Walk-in"
-    now = datetime.now(timezone.utc)
+    now = _utcnow()
     max_res = supabase.table("tickets").select("ticket_number").eq("service_id", str(service_id)).order("ticket_number", desc=True).limit(1).execute()
-    next_num = (int(max_res.data[0]["ticket_number"]) + 1) if max_res.data else 1
+    highest_num = int(max_res.data[0]["ticket_number"]) if max_res.data else 0
+    next_num = max(
+        int(svc_row.get("now_serving") or 0) + 1,
+        int(svc_row.get("last_issued_ticket") or 0) + 1,
+        highest_num + 1,
+    )
     row = {
         "service_id": str(service_id),
         "service_name": svc_row.get("name", ""),
         "ticket_number": next_num,
-        "queue_status": "waiting",
+        "queue_status": "Active",
         "source_type": source_type,
+        "guest_name": name,
         "visitor_name": name,
         "qr_token": str(uuid.uuid4()),
         "created_at": now.isoformat(),
@@ -1286,7 +1275,11 @@ def provider_add_walk_in(service_id):
     ticket_row = ins.data[0] if ins.data else row
     try:
         waiting = int(svc_row.get("waiting_count") or 0) + 1
-        supabase.table("services").update({"waiting_count": waiting, "est_wait_minutes": waiting * 2}).eq("id", str(service_id)).execute()
+        supabase.table("services").update({
+            "waiting_count": waiting,
+            "last_issued_ticket": next_num,
+            "updated_at": now.isoformat(),
+        }).eq("id", str(service_id)).execute()
     except Exception:
         pass
     return jsonify({
@@ -1302,22 +1295,28 @@ def provider_add_walk_in(service_id):
 
 
 def _get_next_waiting_ticket(service_id: str):
-    res = supabase.table("tickets").select("*").eq("service_id", str(service_id)).in_("queue_status", ["waiting", "Active", "active"]).order("ticket_number", desc=False).limit(1).execute()
+    res = (
+        supabase.table("tickets")
+        .select("*")
+        .eq("service_id", str(service_id))
+        .in_("queue_status", ["Active", "active", "waiting", "Waiting"])
+        .order("ticket_number", desc=False)
+        .limit(1)
+        .execute()
+    )
     if res.data:
         return res.data[0]
-    res = supabase.table("tickets").select("*").eq("service_id", str(service_id)).order("ticket_number", desc=False).execute()
-    for row in (res.data or []):
-        st = str(row.get("queue_status") or "").lower()
-        if "wait" in st or "active" in st:
-            return row
     return None
 
 
 def _dec_service_waiting(service_id: str):
     svc_res = supabase.table("services").select("waiting_count").eq("id", str(service_id)).limit(1).execute()
     if svc_res.data:
-        new_waiting = max(0, int(svc_res.data[0].get("waiting_count", 0) or 0) - 1)
-        supabase.table("services").update({"waiting_count": new_waiting, "est_wait_minutes": new_waiting * 2}).eq("id", str(service_id)).execute()
+        new_waiting = max(0, int(svc_res.data[0].get("waiting_count") or 0) - 1)
+        supabase.table("services").update({
+            "waiting_count": new_waiting,
+            "updated_at": _utcnow_iso(),
+        }).eq("id", str(service_id)).execute()
         return new_waiting
     return None
 
@@ -1333,16 +1332,24 @@ def provider_call_next(service_id):
     row = _get_next_waiting_ticket(service_id)
     if not row:
         return jsonify({"message": "No waiting visitors"}), 400
-    now = datetime.now(timezone.utc).isoformat()
-    upd = supabase.table("tickets").update({"queue_status": "served", "action_at": now}).eq("id", row["id"]).execute()
+    now = _utcnow_iso()
+    upd = (
+        supabase.table("tickets")
+        .update({"queue_status": "Completed", "served_at": now, "completed_at": now})
+        .eq("id", row["id"])
+        .execute()
+    )
     _dec_service_waiting(service_id)
     try:
         ticket_num = int(row.get("ticket_number") or 0)
         if ticket_num > int(svc_row.get("now_serving") or 0):
-            supabase.table("services").update({"now_serving": ticket_num}).eq("id", str(service_id)).execute()
+            supabase.table("services").update({
+                "now_serving": ticket_num,
+                "updated_at": now,
+            }).eq("id", str(service_id)).execute()
     except Exception:
         pass
-    out = upd.data[0] if upd.data else {**row, "queue_status": "served", "action_at": now}
+    out = upd.data[0] if upd.data else {**row, "queue_status": "Completed", "served_at": now}
     return jsonify({"ticket": serialize_ticket(out)}), 200
 
 
@@ -1357,10 +1364,15 @@ def provider_skip_next(service_id):
     row = _get_next_waiting_ticket(service_id)
     if not row:
         return jsonify({"message": "No waiting visitors"}), 400
-    now = datetime.now(timezone.utc).isoformat()
-    upd = supabase.table("tickets").update({"queue_status": "skipped", "action_at": now}).eq("id", row["id"]).execute()
+    now = _utcnow_iso()
+    upd = (
+        supabase.table("tickets")
+        .update({"queue_status": "Cancelled", "completed_at": now})
+        .eq("id", row["id"])
+        .execute()
+    )
     _dec_service_waiting(service_id)
-    out = upd.data[0] if upd.data else {**row, "queue_status": "skipped", "action_at": now}
+    out = upd.data[0] if upd.data else {**row, "queue_status": "Cancelled"}
     return jsonify({"ticket": serialize_ticket(out)}), 200
 
 
@@ -1376,11 +1388,16 @@ def provider_skip_ticket(service_id, ticket_id):
     if not res.data:
         return jsonify({"message": "Ticket not found"}), 404
     row = res.data[0]
-    now = datetime.now(timezone.utc).isoformat()
-    upd = supabase.table("tickets").update({"queue_status": "skipped", "action_at": now}).eq("id", row["id"]).execute()
+    now = _utcnow_iso()
+    upd = (
+        supabase.table("tickets")
+        .update({"queue_status": "Cancelled", "completed_at": now})
+        .eq("id", row["id"])
+        .execute()
+    )
     if str(row.get("queue_status") or "").lower() in ("waiting", "active"):
         _dec_service_waiting(service_id)
-    out = upd.data[0] if upd.data else {**row, "queue_status": "skipped", "action_at": now}
+    out = upd.data[0] if upd.data else {**row, "queue_status": "Cancelled"}
     return jsonify({"ticket": serialize_ticket(out)}), 200
 
 
@@ -1417,7 +1434,13 @@ def provider_scan_ticket_qr(service_id: str):
     now_iso = _utcnow_iso()
     upd = (
         supabase.table("tickets")
-        .update({"queue_status": "served", "verified_at": now_iso, "action_at": now_iso})
+        .update({
+            "queue_status": "Completed",
+            "verified_at": now_iso,
+            "qr_used_at": now_iso,
+            "served_at": now_iso,
+            "completed_at": now_iso,
+        })
         .eq("id", ticket["id"])
         .execute()
     )
@@ -1428,11 +1451,14 @@ def provider_scan_ticket_qr(service_id: str):
             current_serving = int(svc_row.get("now_serving") or 0)
             ticket_num = int(ticket.get("ticket_number") or 0)
             if ticket_num > current_serving:
-                supabase.table("services").update({"now_serving": ticket_num}).eq("id", str(service_id)).execute()
+                supabase.table("services").update({
+                    "now_serving": ticket_num,
+                    "updated_at": now_iso,
+                }).eq("id", str(service_id)).execute()
         except Exception:
             pass
 
-    out = upd.data[0] if upd.data else {**ticket, "queue_status": "served", "verified_at": now_iso}
+    out = upd.data[0] if upd.data else {**ticket, "queue_status": "Completed", "verified_at": now_iso}
     return jsonify({
         "message": f"Ticket #{out.get('ticket_number')} verified!",
         "ticket": serialize_ticket(out, service_name=svc_row.get("name", "")),
