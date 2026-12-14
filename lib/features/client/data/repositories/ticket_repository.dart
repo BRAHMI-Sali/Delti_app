@@ -318,15 +318,30 @@ class ScannedBranch {
 
   static ScannedBranch? parse(String rawValue) {
     final trimmed = rawValue.trim();
-    if (!trimmed.startsWith('delti://branch')) return null;
     final uri = Uri.tryParse(trimmed);
     if (uri == null) return null;
-    final serviceId = uri.queryParameters['serviceId']?.trim() ?? '';
+    if (uri.scheme.toLowerCase() != 'delti' ||
+        uri.host.toLowerCase() != 'branch') {
+      return null;
+    }
+
+    final serviceId = (uri.queryParameters['serviceId'] ??
+            uri.queryParameters['service_id'] ??
+            uri.queryParameters['id'] ??
+            '')
+        .trim();
     if (serviceId.isEmpty) return null;
+
     return ScannedBranch(
       serviceId: serviceId,
-      name: uri.queryParameters['name']?.trim() ?? '',
-      organization: uri.queryParameters['org']?.trim() ?? '',
+      name: (uri.queryParameters['name'] ??
+              uri.queryParameters['serviceName'] ??
+              '')
+          .trim(),
+      organization: (uri.queryParameters['org'] ??
+              uri.queryParameters['organization'] ??
+              '')
+          .trim(),
     );
   }
 }

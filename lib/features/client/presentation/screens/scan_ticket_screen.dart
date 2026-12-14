@@ -9,11 +9,11 @@ import 'package:permission_handler/permission_handler.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_style.dart';
 import '../../data/models/service_model.dart';
+import '../../data/repositories/ticket_repository.dart';
 import '../../logic/service_cubit.dart';
 import '../../logic/ticket_cubit.dart';
-import '../../data/repositories/ticket_repository.dart';
 
-/// Scans a paper ticket QR and saves it to the account.
+/// Scans a branch QR or paper ticket QR and generates/saves the ticket immediately.
 class ScanTicketScreen extends StatefulWidget {
   const ScanTicketScreen({super.key});
 
@@ -33,12 +33,10 @@ class _ScanTicketScreenState extends State<ScanTicketScreen>
 
   static MobileScannerController _createController() {
     return MobileScannerController(
-      // The camera is started manually after the permission dialog closes.
-      // Starting it automatically while the permission request is still
-      // settling is what causes "camera could not start" on some devices.
       autoStart: false,
-      detectionSpeed: DetectionSpeed.noDuplicates,
+      detectionSpeed: DetectionSpeed.normal,
       facing: CameraFacing.back,
+      formats: const [BarcodeFormat.qrCode],
     );
   }
 
@@ -78,7 +76,6 @@ class _ScanTicketScreenState extends State<ScanTicketScreen>
       _cameraError = null;
     });
 
-    // Let the MobileScanner widget attach itself before the controller starts.
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted) return;
 
@@ -90,8 +87,6 @@ class _ScanTicketScreenState extends State<ScanTicketScreen>
         _isCameraRunning = true;
       });
     } on MobileScannerException catch (error) {
-      // Some OEM cameras need a moment to be released after the permission
-      // dialog or after another app used the camera. Retry once automatically.
       await Future<void>.delayed(const Duration(milliseconds: 700));
       if (!mounted) return;
       try {
@@ -176,24 +171,19 @@ class _ScanTicketScreenState extends State<ScanTicketScreen>
     if (!_isCameraRunning || _cameraError != null) return;
     try {
       await _scannerController.toggleTorch();
-    } catch (_) {
-      // The torch is optional; a camera without a flash should still scan.
-    }
+    } catch (_) {}
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     switch (state) {
       case AppLifecycleState.resumed:
-        // Re-check after returning from Android settings.
         _refreshPermissionAndStart();
       case AppLifecycleState.paused:
       case AppLifecycleState.hidden:
       case AppLifecycleState.detached:
         _stopCamera();
       case AppLifecycleState.inactive:
-        // Permission dialogs and system overlays briefly make the app inactive.
-        // Do not stop the camera here.
         break;
     }
   }
@@ -206,16 +196,40 @@ class _ScanTicketScreenState extends State<ScanTicketScreen>
   }
 
   String _cameraErrorMessage(MobileScannerException error) {
-  return switch (error.errorCode) {
-    MobileScannerErrorCode.permissionDenied =>
-      'Camera permission is required. Enable it in Android Settings.',
-    MobileScannerErrorCode.controllerDisposed =>
-      'The scanner was closed. Tap Try Again.',
-    MobileScannerErrorCode.genericError =>
-      'Camera could not start. Close other apps using the camera and try again.',
-    _ => 'Camera unavailable. Please try again.',
-  };
-}
+    return switch (error.errorCode) {
+      MobileScannerErrorCode.permissionDenied =>
+        'Camera permission is required. Enable it in Android Settings.',
+      MobileScannerErrorCode.controllerDisposed =>
+        'The scanner was closed. Tap Try Again.',
+      MobileScannerErrorCode.genericError =>
+        'Camera could not start. Close other apps using the camera and try again.',
+      _ => 'Camera unavailable. Please try again.',
+    };
+  }
+
+  void _showFeedback(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 150),
+          backgroundColor: AppColors.secondaryColor,
+          content: Text(
+            message,
+            style: const TextStyle(color: Colors.white),
+          ),
+        ),
+      );
+  }
+
+  Future<void> _resetScanLockAfterDelay() async {
+    await Future<void>.delayed(const Duration(seconds: 2));
+    if (mounted) {
+      setState(() => _isScanned = false);
+    }
+  }
 
   Widget _buildCameraErrorPanel(String message) {
     return Center(
@@ -224,8 +238,11 @@ class _ScanTicketScreenState extends State<ScanTicketScreen>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.no_photography_rounded,
-                color: Colors.white70, size: 48),
+            const Icon(
+              Icons.no_photography_rounded,
+              color: Colors.white70,
+              size: 48,
+            ),
             const SizedBox(height: 12),
             Text(
               message,
@@ -255,119 +272,101 @@ class _ScanTicketScreenState extends State<ScanTicketScreen>
     if (_isScanned) return;
     setState(() => _isScanned = true);
 
-    // Provider-generated branch QR: delti://branch?serviceId=...&name=...&org=...
-    final scannedBranch = ScannedBranch.parse(rawValue);
-    if (scannedBranch != null) {
-      final serviceId = scannedBranch.serviceId;
-      if (serviceId.isEmpty) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('This Delti branch QR is invalid.')),
+    try {
+      // 1. Provider-generated branch QR: delti://branch?serviceId=...&name=...&org=...
+      final scannedBranch = ScannedBranch.parse(rawValue);
+      if (scannedBranch != null) {
+        final serviceId = scannedBranch.serviceId;
+        final services = context.read<ServiceCubit>().state.allServices;
+        ServiceModel? service;
+        for (final candidate in services) {
+          if (candidate.id.trim().toLowerCase() ==
+              serviceId.trim().toLowerCase()) {
+            service = candidate;
+            break;
+          }
+        }
+
+        // Fallback if ServiceCubit hasn't loaded yet: build directly from QR payload.
+        final orgLabel = scannedBranch.organization.isNotEmpty
+            ? scannedBranch.organization
+            : 'Delti Branch';
+        service ??= ServiceModel(
+          id: serviceId,
+          name: scannedBranch.name.isNotEmpty
+              ? scannedBranch.name
+              : 'Branch Service',
+          organization: orgLabel,
+          category: ServiceCategory.fromString(orgLabel),
         );
-        setState(() => _isScanned = false);
+
+        final ticketCubit = context.read<TicketCubit>();
+        await ticketCubit.bookTicket(service);
+        if (!mounted) return;
+        if (ticketCubit.state.hasError) {
+          _showFeedback(
+            ticketCubit.state.errorMessage ?? 'Could not join this branch.',
+          );
+          await _resetScanLockAfterDelay();
+          return;
+        }
+
+        final generatedNumber = ticketCubit.state.lastBookedTicket?.ticketNumber;
+        _showFeedback(
+          generatedNumber != null
+              ? 'Ticket #$generatedNumber generated for ${service.name}!'
+              : 'Joined ${service.name}!',
+        );
+        Navigator.pop(context, true);
+        return;
+      }
+
+      // 2. Paper ticket QR: serviceId|organization|serviceName|ticketNumber
+      final scanned = TicketCubit.parseScannedQr(rawValue);
+      if (scanned == null) {
+        _showFeedback('Unrecognized QR code: "$rawValue"');
+        await _resetScanLockAfterDelay();
         return;
       }
 
       final services = context.read<ServiceCubit>().state.allServices;
       ServiceModel? service;
-      for (final candidate in services) {
-        if (candidate.id == serviceId) {
-          service = candidate;
+      for (final s in services) {
+        if (s.id.trim().toLowerCase() ==
+            scanned.serviceId.trim().toLowerCase()) {
+          service = s;
           break;
         }
       }
+      final aheadOfYou = service == null
+          ? 0
+          : math.max(0, scanned.ticketNumber - service.nowServing - 1);
 
-      if (service == null) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('This branch is not available yet.')),
-        );
-        setState(() => _isScanned = false);
-        return;
-      }
+      final ticketCubit = context.read<TicketCubit>();
+      await ticketCubit.bookScannedTicket(
+        scanned,
+        aheadOfYou: aheadOfYou,
+        estWaitMinutes: service?.estWaitMinutes ?? 10,
+        closesAt: service?.closesAt ?? '17:00',
+      );
 
-      await context.read<TicketCubit>().bookTicket(service);
       if (!mounted) return;
-      final ticketState = context.read<TicketCubit>().state;
-      if (ticketState.hasError) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(ticketState.errorMessage ?? 'Could not join this branch.')),
+      if (ticketCubit.state.hasError) {
+        _showFeedback(
+          ticketCubit.state.errorMessage ?? 'Could not add this ticket.',
         );
-        setState(() => _isScanned = false);
+        await _resetScanLockAfterDelay();
         return;
       }
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Joined ${service.name}.')),
+      _showFeedback(
+        'Ticket #${scanned.ticketNumber} (${scanned.serviceName}) added!',
       );
       Navigator.pop(context, true);
-      return;
+    } catch (e) {
+      _showFeedback('Scan failed: $e');
+      await _resetScanLockAfterDelay();
     }
-
-    final scanned = TicketCubit.parseScannedQr(rawValue);
-    if (scanned == null) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          backgroundColor: AppColors.secondaryColor,
-          content: Text(
-            'This QR code is not a Delti ticket.',
-            style: TextStyle(color: Colors.white),
-          ),
-        ),
-      );
-      setState(() => _isScanned = false);
-      return;
-    }
-
-    // Use the branch data if we have it.
-    final services = context.read<ServiceCubit>().state.allServices;
-    ServiceModel? service;
-    for (final s in services) {
-      if (s.id == scanned.serviceId) {
-        service = s;
-        break;
-      }
-    }
-    final aheadOfYou = service == null
-        ? 0
-        : math.max(0, scanned.ticketNumber - service.nowServing - 1);
-
-    final ticketCubit = context.read<TicketCubit>();
-    await ticketCubit.bookScannedTicket(
-      scanned,
-      aheadOfYou: aheadOfYou,
-      estWaitMinutes: service?.estWaitMinutes ?? 10,
-      closesAt: service?.closesAt ?? '17:00',
-    );
-
-    if (!mounted) return;
-    if (ticketCubit.state.hasError) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: AppColors.secondaryColor,
-          content: Text(
-            ticketCubit.state.errorMessage ?? 'Could not add this ticket.',
-            style: const TextStyle(color: Colors.white),
-          ),
-        ),
-      );
-      setState(() => _isScanned = false);
-      return;
-    }
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: AppColors.secondaryColor,
-        content: Text(
-          'Ticket #${scanned.ticketNumber} (${scanned.serviceName}) added!',
-          style: const TextStyle(color: Colors.white),
-        ),
-      ),
-    );
-
-    // Cubit state is already updated.
-    Navigator.pop(context, true);
   }
 
   @override
@@ -376,7 +375,6 @@ class _ScanTicketScreenState extends State<ScanTicketScreen>
       backgroundColor: Colors.black,
       body: Stack(
         children: [
-          // 1. Live Camera Viewfinder
           if (!_cameraStatus.isGranted)
             Center(
               child: Padding(
@@ -384,8 +382,11 @@ class _ScanTicketScreenState extends State<ScanTicketScreen>
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.camera_alt_outlined,
-                        color: Colors.white70, size: 48),
+                    const Icon(
+                      Icons.camera_alt_outlined,
+                      color: Colors.white70,
+                      size: 48,
+                    ),
                     const SizedBox(height: 12),
                     const Text(
                       'Camera permission is required to scan QR codes.',
@@ -397,9 +398,11 @@ class _ScanTicketScreenState extends State<ScanTicketScreen>
                       onPressed: _cameraStatus.isPermanentlyDenied
                           ? _openSettings
                           : _requestCameraPermission,
-                      child: Text(_cameraStatus.isPermanentlyDenied
-                          ? 'Open Camera Settings'
-                          : 'Allow Camera'),
+                      child: Text(
+                        _cameraStatus.isPermanentlyDenied
+                            ? 'Open Camera Settings'
+                            : 'Allow Camera',
+                      ),
                     ),
                   ],
                 ),
@@ -412,19 +415,21 @@ class _ScanTicketScreenState extends State<ScanTicketScreen>
               key: ValueKey(_controllerRevision),
               controller: _scannerController,
               onDetect: (capture) {
-                final barcodes = capture.barcodes;
-                if (barcodes.isNotEmpty && barcodes.first.rawValue != null) {
-                  _handleScannedCode(barcodes.first.rawValue!);
+                if (_isScanned) return;
+                for (final barcode in capture.barcodes) {
+                  final raw = barcode.rawValue;
+                  if (raw != null && raw.trim().isNotEmpty) {
+                    _handleScannedCode(raw);
+                    break;
+                  }
                 }
               },
               errorBuilder: (context, error, child) {
-  return _buildCameraErrorPanel(_cameraErrorMessage(error));
-},
+                return _buildCameraErrorPanel(_cameraErrorMessage(error));
+              },
             ),
 
-          if (_cameraStatus.isGranted &&
-              _isStarting &&
-              _cameraError == null)
+          if (_cameraStatus.isGranted && _isStarting && _cameraError == null)
             const Center(
               child: CircularProgressIndicator(color: Colors.white),
             ),
