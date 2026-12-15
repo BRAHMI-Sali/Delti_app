@@ -1,4 +1,5 @@
 import os
+import math
 import random
 import smtplib
 import json
@@ -171,6 +172,15 @@ def _clean_uuid(value: str | None) -> str | None:
         return None
 
 
+def _calc_est_wait_minutes(people_ahead: int, service_row: dict | None) -> int:
+    if people_ahead <= 0:
+        return 0
+    row = service_row or {}
+    avg_mins = max(1, int(row.get("avg_service_minutes") or 5))
+    counters = max(1, int(row.get("open_counters") or 1))
+    return math.ceil((people_ahead * avg_mins) / counters)
+
+
 def _sanitize_service_payload(service: dict | None) -> dict | None:
     if not isinstance(service, dict):
         return None
@@ -200,7 +210,6 @@ def _create_service_for_provider(user_id: str, service_payload: dict) -> dict | 
     payload = dict(service_payload)
     candidates = [
         {**payload, "provider_id": str(user_id)},
-        {**payload, "user_id": str(user_id)},
         payload,
     ]
     last_error = None
@@ -217,22 +226,6 @@ def _create_service_for_provider(user_id: str, service_payload: dict) -> dict | 
     return None
 
 
-def _link_provider_to_service(user_id: str, service_id: str) -> dict | None:
-    for field in ("service_id",):
-        try:
-            res = (
-                supabase.table("users")
-                .update({field: str(service_id)})
-                .eq("id", str(user_id))
-                .execute()
-            )
-            if res.data:
-                return res.data[0]
-        except Exception:
-            continue
-    return None
-
-
 def _fetch_service_by_id(service_id: str | None) -> dict | None:
     clean_id = _clean_uuid(service_id)
     if not clean_id:
@@ -246,6 +239,19 @@ def _fetch_service_by_id(service_id: str | None) -> dict | None:
     return None
 
 
+def _fetch_service_by_provider_id(user_id: str | None) -> dict | None:
+    clean_uid = _clean_uuid(user_id)
+    if not clean_uid:
+        return None
+    try:
+        res = supabase.table("services").select("*").eq("provider_id", clean_uid).limit(1).execute()
+        if res.data:
+            return res.data[0]
+    except Exception:
+        pass
+    return None
+
+
 def _ensure_provider_service(user_row: dict) -> tuple[dict, dict | None]:
     if (user_row.get("role") or "").lower() != "provider":
         return user_row, None
@@ -254,14 +260,7 @@ def _ensure_provider_service(user_row: dict) -> tuple[dict, dict | None]:
     service_row = _fetch_service_by_id(user_row.get("service_id"))
 
     if not service_row and user_id:
-        for col in ("provider_id", "user_id"):
-            try:
-                res = supabase.table("services").select("*").eq(col, user_id).limit(1).execute()
-                if res.data:
-                    service_row = res.data[0]
-                    break
-            except Exception:
-                continue
+        service_row = _fetch_service_by_provider_id(user_id)
 
     if not service_row and user_id:
         default_name = f"{user_row.get('full_name') or 'Delti'} Branch".strip()
@@ -282,12 +281,8 @@ def _ensure_provider_service(user_row: dict) -> tuple[dict, dict | None]:
             "allow_walk_ins": True,
         })
 
-    if service_row and service_row.get("id") and str(user_row.get("service_id") or "") != str(service_row["id"]):
-        linked = _link_provider_to_service(user_id, str(service_row["id"]))
-        if linked:
-            user_row = linked
-        else:
-            user_row = {**user_row, "service_id": str(service_row["id"])}
+    if service_row and service_row.get("id"):
+        user_row = {**user_row, "service_id": str(service_row["id"])}
 
     return user_row, service_row
 
@@ -421,14 +416,19 @@ def create_jwt_token(user_id: str, role: str) -> str:
     return jwt.encode(payload, JWT_SECRET, algorithm="HS256")
 
 
-def serialize_user(row: dict) -> dict:
+def serialize_user(row: dict, service_row: dict | None = None) -> dict:
+    service_id = row.get("service_id") or (service_row.get("id") if service_row else None)
+    if not service_id and (row.get("role") or "").lower() == "provider":
+        svc = _fetch_service_by_provider_id(row.get("id"))
+        if svc:
+            service_id = svc.get("id")
     return {
         "id": str(row.get("id", "")),
         "fullName": row.get("full_name") or row.get("name") or "",
         "email": row.get("email", ""),
         "phone": row.get("phone", ""),
         "role": row.get("role", "client"),
-        "serviceId": row.get("service_id"),
+        "serviceId": str(service_id) if service_id else None,
     }
 
 
@@ -481,6 +481,7 @@ def serialize_service(row: dict) -> dict:
         "nowServing": int(row.get("now_serving", 0)),
         "waitingCount": int(row.get("waiting_count", 0)),
         "estWaitMinutes": int(row.get("est_wait_minutes", 0)),
+        "avgServiceMinutes": int(row.get("avg_service_minutes") or 5),
         "isOpen": bool(row.get("is_open", True)),
         "isQueueActive": bool(row.get("is_queue_active", True)),
         "openCounters": int(row.get("open_counters", 1)),
@@ -752,37 +753,25 @@ def verify_otp():
         try:
             service_row = _create_service_for_provider(str(created_user["id"]), service_payload)
             if service_row and service_row.get("id"):
-                linked = _link_provider_to_service(str(created_user["id"]), str(service_row["id"]))
-                if linked:
-                    created_user = linked
-                else:
-                    created_user["service_id"] = service_row.get("id")
+                created_user["service_id"] = str(service_row["id"])
         except Exception:
-            app.logger.exception("Provider service creation/link failed for user %s", created_user.get("id"))
+            app.logger.exception("Provider service creation failed for user %s", created_user.get("id"))
             _delete_pending_row(email)
             token = create_jwt_token(created_user["id"], created_user.get("role", "client"))
             user_payload = serialize_user(created_user)
-            if service_row:
-                user_payload["serviceId"] = str(service_row.get("id"))
-                user_payload["service"] = serialize_service(service_row)
             return jsonify({
                 "token": token,
                 "user": user_payload,
-                "message": "Account created, but the service profile could not be linked. Please contact support or retry profile setup.",
+                "message": "Account created, but the service profile could not be linked. Please retry profile setup.",
             }), 201
 
     _delete_pending_row(email)
     token = create_jwt_token(created_user["id"], created_user.get("role", "client"))
 
-    user_payload = serialize_user(created_user)
+    user_payload = serialize_user(created_user, service_row)
     if service_row:
         user_payload["serviceId"] = str(service_row.get("id"))
         user_payload["service"] = serialize_service(service_row)
-    elif created_user.get("service_id"):
-        svc = _fetch_service_by_id(created_user.get("service_id"))
-        if svc:
-            user_payload["serviceId"] = str(svc.get("id"))
-            user_payload["service"] = serialize_service(svc)
 
     return jsonify({
         "token": token,
@@ -849,7 +838,7 @@ def login():
 
     user_row, service_row = _ensure_provider_service(user_row)
     token = create_jwt_token(user_row["id"], user_row.get("role", "client"))
-    user_payload = serialize_user(user_row)
+    user_payload = serialize_user(user_row, service_row)
     if service_row:
         user_payload["serviceId"] = str(service_row.get("id"))
         user_payload["service"] = serialize_service(service_row)
@@ -882,14 +871,9 @@ def delete_account():
         if role == "provider":
             service_id = _clean_uuid(current.get("service_id"))
             if not service_id:
-                try:
-                    svc_res = supabase.table("services").select("id").eq("provider_id", user_id).limit(1).execute()
-                    if not svc_res.data:
-                        svc_res = supabase.table("services").select("id").eq("user_id", user_id).limit(1).execute()
-                    if svc_res.data:
-                        service_id = str(svc_res.data[0]["id"])
-                except Exception:
-                    pass
+                svc_row = _fetch_service_by_provider_id(user_id)
+                if svc_row:
+                    service_id = str(svc_row["id"])
 
             if service_id:
                 try:
@@ -983,7 +967,15 @@ def book_ticket():
 
     service = svc_res.data[0]
     now_serving = int(service.get("now_serving", 0))
-    waiting_count = int(service.get("waiting_count", 0))
+
+    active_res = (
+        supabase.table("tickets")
+        .select("id")
+        .eq("service_id", service_id)
+        .in_("queue_status", ["waiting", "active", "Active"])
+        .execute()
+    )
+    active_before = len(active_res.data or [])
 
     last_tkt = (
         supabase.table("tickets")
@@ -994,9 +986,9 @@ def book_ticket():
         .execute()
     )
     highest_num = int(last_tkt.data[0]["ticket_number"]) if last_tkt.data else now_serving
-    next_ticket_number = max(now_serving + waiting_count + 1, highest_num + 1)
-    ahead_of_you = max(0, next_ticket_number - now_serving - 1)
-    est_wait = ahead_of_you * 2
+    next_ticket_number = max(now_serving + active_before + 1, highest_num + 1)
+    ahead_of_you = active_before
+    est_wait = _calc_est_wait_minutes(ahead_of_you, service)
 
     now = datetime.now(timezone.utc)
     expected_dt = now + timedelta(minutes=est_wait)
@@ -1018,12 +1010,12 @@ def book_ticket():
         "service_name": service.get("name", ""),
         "category": f"{service.get('organization', '')} • Counter 1",
         "ticket_number": next_ticket_number,
-        "queue_status": "active",
+        "queue_status": "waiting",
         "visitor_name": guest_name or "App Client",
         "source_type": str(data.get("sourceType") or "App"),
         "qr_token": str(uuid.uuid4()),
         "ahead_of_you": ahead_of_you,
-        "still_in_queue": waiting_count + 1,
+        "still_in_queue": active_before + 1,
         "est_wait_minutes": est_wait,
         "expected_time": expected_dt.strftime("%H:%M"),
         "closes_at": service.get("closes_at", "17:00"),
@@ -1043,13 +1035,11 @@ def book_ticket():
     if not tkt_res.data:
         return jsonify({"message": "Failed to book ticket"}), 500
 
-    supabase.table("services").update({
-        "waiting_count": waiting_count + 1,
-        "est_wait_minutes": (waiting_count + 1) * 2,
-    }).eq("id", service_id).execute()
+    _sync_queue_and_notify(service_id)
 
+    fresh_tkt = supabase.table("tickets").select("*").eq("id", tkt_res.data[0]["id"]).limit(1).execute()
     ticket = serialize_ticket(
-        tkt_res.data[0],
+        fresh_tkt.data[0] if fresh_tkt.data else tkt_res.data[0],
         service_name=service.get("name", ""),
         closes_at=service.get("closes_at", "17:00"),
     )
@@ -1104,20 +1094,7 @@ def cancel_ticket(ticket_id: str):
     )
 
     if was_active and ticket_row.get("service_id"):
-        svc_res = (
-            supabase.table("services")
-            .select("waiting_count")
-            .eq("id", ticket_row["service_id"])
-            .limit(1)
-            .execute()
-        )
-        if svc_res.data:
-            new_waiting = max(0, int(svc_res.data[0].get("waiting_count", 1)) - 1)
-            supabase.table("services").update({
-                "waiting_count": new_waiting,
-                "est_wait_minutes": new_waiting * 2,
-            }).eq("id", ticket_row["service_id"]).execute()
-        _notify_queue_updates(str(ticket_row["service_id"]))
+        _sync_queue_and_notify(str(ticket_row["service_id"]))
 
     row = updated_res.data[0] if updated_res.data else {**ticket_row, "queue_status": "cancelled"}
     return jsonify({"ticket": serialize_ticket(row)}), 200
@@ -1196,7 +1173,7 @@ def _require_service_owner_or_provider(service_id: str, current_user: dict):
 
 
 def _serialize_provider_account(user_row: dict, service_row: dict | None):
-    user = serialize_user(user_row)
+    user = serialize_user(user_row, service_row)
     if service_row:
         user["serviceId"] = str(service_row.get("id"))
         user["service"] = serialize_service(service_row)
@@ -1242,13 +1219,19 @@ def provider_me_patch():
             user_row = res.data[0]
 
     service_id = _clean_uuid(service.get("id") or current.get("service_id"))
+    if not service_id:
+        existing_svc = _fetch_service_by_provider_id(current.get("id"))
+        if existing_svc:
+            service_id = str(existing_svc["id"])
+
     service_row = None
     if service_id:
         service_updates = {}
         for src, dst in [
             ("name", "name"),
+            ("organization", "organization"),
             ("category", "category"),
-            ("location", "location"),
+            ("location", "address"),
             ("address", "address"),
             ("wilaya", "wilaya"),
             ("opensAt", "opens_at"),
@@ -1257,6 +1240,8 @@ def provider_me_patch():
             ("closes_at", "closes_at"),
             ("openCounters", "open_counters"),
             ("open_counters", "open_counters"),
+            ("avgServiceMinutes", "avg_service_minutes"),
+            ("avg_service_minutes", "avg_service_minutes"),
             ("waitingCount", "waiting_count"),
             ("waiting_count", "waiting_count"),
             ("estWaitMinutes", "est_wait_minutes"),
@@ -1265,6 +1250,8 @@ def provider_me_patch():
             ("is_open", "is_open"),
             ("isQueueActive", "is_queue_active"),
             ("is_queue_active", "is_queue_active"),
+            ("allowWalkIns", "allow_walk_ins"),
+            ("allow_walk_ins", "allow_walk_ins"),
         ]:
             if src in service:
                 service_updates[dst] = service[src]
@@ -1274,6 +1261,7 @@ def provider_me_patch():
         if not service_row:
             got = supabase.table("services").select("*").eq("id", str(service_id)).limit(1).execute()
             service_row = got.data[0] if got.data else None
+        _sync_queue_and_notify(str(service_id))
 
     return jsonify(_serialize_provider_account(user_row, service_row)), 200
 
@@ -1347,6 +1335,8 @@ def provider_queue_patch_compat(service_id):
         updates["is_queue_active"] = bool(data["isQueueActive"])
     if "openCounters" in data:
         updates["open_counters"] = int(data["openCounters"])
+    if "nowServing" in data:
+        updates["now_serving"] = int(data["nowServing"])
     if "waitingCount" in data:
         updates["waiting_count"] = int(data["waitingCount"])
     if "estWaitMinutes" in data:
@@ -1354,8 +1344,9 @@ def provider_queue_patch_compat(service_id):
     if not updates:
         return jsonify({"message": "No queue updates provided"}), 400
     res = supabase.table("services").update(updates).eq("id", clean_service_id).execute()
-    row = res.data[0] if res.data else {"id": clean_service_id, **updates}
-    return jsonify({"service": serialize_service(row)}), 200
+    _sync_queue_and_notify(clean_service_id)
+    fresh = _fetch_service_by_id(clean_service_id) or (res.data[0] if res.data else {"id": clean_service_id, **updates})
+    return jsonify({"service": serialize_service(fresh)}), 200
 
 
 @app.route("/services/<service_id>/queue/settings", methods=["PATCH"])
@@ -1380,8 +1371,9 @@ def provider_queue_settings(service_id):
     if not updates:
         return jsonify({"message": "No settings provided"}), 400
     res = supabase.table("services").update(updates).eq("id", clean_service_id).execute()
-    row = res.data[0] if res.data else {"id": clean_service_id, **updates}
-    return jsonify({"service": serialize_service(row)}), 200
+    _sync_queue_and_notify(clean_service_id)
+    fresh = _fetch_service_by_id(clean_service_id) or (res.data[0] if res.data else {"id": clean_service_id, **updates})
+    return jsonify({"service": serialize_service(fresh)}), 200
 
 
 @app.route("/services/<service_id>/tickets/walk-in", methods=["POST"])
@@ -1397,27 +1389,42 @@ def provider_add_walk_in(service_id):
     name = (data.get("name") or "Walk-in").strip() or "Walk-in"
     source_type = (data.get("type") or "Walk-in").strip() or "Walk-in"
     now = datetime.now(timezone.utc)
+
+    active_res = (
+        supabase.table("tickets")
+        .select("id")
+        .eq("service_id", clean_service_id)
+        .in_("queue_status", ["waiting", "active", "Active"])
+        .execute()
+    )
+    active_before = len(active_res.data or [])
+
     max_res = supabase.table("tickets").select("ticket_number").eq("service_id", clean_service_id).order("ticket_number", desc=True).limit(1).execute()
     next_num = (int(max_res.data[0]["ticket_number"]) + 1) if max_res.data else 1
+    est_wait = _calc_est_wait_minutes(active_before, svc_row)
+    expected_dt = now + timedelta(minutes=est_wait)
+
     row = {
         "service_id": clean_service_id,
         "service_name": svc_row.get("name", ""),
+        "category": f"{svc_row.get('organization', '')} • Counter 1",
         "ticket_number": next_num,
         "queue_status": "waiting",
         "source_type": source_type,
         "visitor_name": name,
         "guest_device_id": f"walkin_{uuid.uuid4()}",
         "qr_token": str(uuid.uuid4()),
+        "ahead_of_you": active_before,
+        "still_in_queue": active_before + 1,
+        "est_wait_minutes": est_wait,
+        "expected_time": expected_dt.strftime("%H:%M"),
+        "closes_at": svc_row.get("closes_at", "17:00"),
+        "notify_me": False,
         "created_at": now.isoformat(),
     }
     ins = supabase.table("tickets").insert(row).execute()
     ticket_row = ins.data[0] if ins.data else row
-    try:
-        waiting = int(svc_row.get("waiting_count") or 0) + 1
-        supabase.table("services").update({"waiting_count": waiting, "est_wait_minutes": waiting * 2}).eq("id", clean_service_id).execute()
-    except Exception:
-        pass
-    _notify_queue_updates(clean_service_id)
+    _sync_queue_and_notify(clean_service_id)
     return jsonify({
         "ticket": serialize_ticket(ticket_row),
         "visitor": {
@@ -1442,15 +1449,6 @@ def _get_next_waiting_ticket(service_id: str):
     return None
 
 
-def _dec_service_waiting(service_id: str):
-    svc_res = supabase.table("services").select("waiting_count").eq("id", str(service_id)).limit(1).execute()
-    if svc_res.data:
-        new_waiting = max(0, int(svc_res.data[0].get("waiting_count", 0) or 0) - 1)
-        supabase.table("services").update({"waiting_count": new_waiting, "est_wait_minutes": new_waiting * 2}).eq("id", str(service_id)).execute()
-        return new_waiting
-    return None
-
-
 def _resolve_ticket_fcm_token(ticket_row: dict) -> str | None:
     if ticket_row.get("fcm_token"):
         return ticket_row["fcm_token"]
@@ -1462,11 +1460,10 @@ def _resolve_ticket_fcm_token(ticket_row: dict) -> str | None:
     return None
 
 
-def _notify_queue_updates(service_id: str, called_ticket: dict | None = None):
-    svc_res = supabase.table("services").select("name, avg_service_minutes").eq("id", str(service_id)).limit(1).execute()
+def _sync_queue_and_notify(service_id: str, called_ticket: dict | None = None):
+    svc_res = supabase.table("services").select("*").eq("id", str(service_id)).limit(1).execute()
     svc = svc_res.data[0] if svc_res.data else {}
     service_name = svc.get("name") or "Delti"
-    avg_mins = max(1, int(svc.get("avg_service_minutes") or 2))
 
     if called_ticket and called_ticket.get("notify_me", True):
         token = _resolve_ticket_fcm_token(called_ticket)
@@ -1488,16 +1485,30 @@ def _notify_queue_updates(service_id: str, called_ticket: dict | None = None):
     waiting_list = waiting_res.data or []
     total_waiting = len(waiting_list)
 
+    try:
+        supabase.table("services").update({
+            "waiting_count": total_waiting,
+            "est_wait_minutes": _calc_est_wait_minutes(total_waiting, svc),
+        }).eq("id", str(service_id)).execute()
+    except Exception:
+        pass
+
+    now = _utcnow()
     for idx, t in enumerate(waiting_list):
         ahead = idx
-        est_wait = ahead * avg_mins
+        est_wait = _calc_est_wait_minutes(ahead, svc)
+        expected_str = (now + timedelta(minutes=est_wait)).strftime("%H:%M")
         threshold = int(t.get("notify_before_minutes") or 15)
 
-        supabase.table("tickets").update({
-            "ahead_of_you": ahead,
-            "still_in_queue": total_waiting,
-            "est_wait_minutes": est_wait,
-        }).eq("id", t["id"]).execute()
+        try:
+            supabase.table("tickets").update({
+                "ahead_of_you": ahead,
+                "still_in_queue": total_waiting,
+                "est_wait_minutes": est_wait,
+                "expected_time": expected_str,
+            }).eq("id", t["id"]).execute()
+        except Exception:
+            pass
 
         if not t.get("notify_me", True):
             continue
@@ -1506,7 +1517,6 @@ def _notify_queue_updates(service_id: str, called_ticket: dict | None = None):
         if not token:
             continue
 
-        # 1. Direct alert when you become the very next person in line (ahead == 0)
         if ahead == 0 and called_ticket is not None:
             sent = send_fcm_push(
                 token,
@@ -1518,7 +1528,6 @@ def _notify_queue_updates(service_id: str, called_ticket: dict | None = None):
                 supabase.table("tickets").update({"notified_near_turn": True}).eq("id", t["id"]).execute()
             continue
 
-        # 2. Time-based reminder when estimated wait drops within user's threshold
         if not t.get("notified_near_turn", False) and est_wait <= threshold:
             sent = send_fcm_push(
                 token,
@@ -1544,7 +1553,6 @@ def provider_call_next(service_id):
         return jsonify({"message": "No waiting visitors"}), 400
     now = datetime.now(timezone.utc).isoformat()
     upd = supabase.table("tickets").update({"queue_status": "served", "action_at": now}).eq("id", row["id"]).execute()
-    _dec_service_waiting(clean_service_id)
     try:
         ticket_num = int(row.get("ticket_number") or 0)
         if ticket_num > int(row_svc.get("now_serving") or 0):
@@ -1552,8 +1560,10 @@ def provider_call_next(service_id):
     except Exception:
         pass
     out = upd.data[0] if upd.data else {**row, "queue_status": "served", "action_at": now}
-    _notify_queue_updates(clean_service_id, called_ticket=out)
+    _sync_queue_and_notify(clean_service_id, called_ticket=out)
     return jsonify({"ticket": serialize_ticket(out)}), 200
+
+
 @app.route("/services/<service_id>/queue/skip-next", methods=["POST"])
 def provider_skip_next(service_id):
     current, err = get_auth_user(required=True)
@@ -1568,9 +1578,8 @@ def provider_skip_next(service_id):
         return jsonify({"message": "No waiting visitors"}), 400
     now = datetime.now(timezone.utc).isoformat()
     upd = supabase.table("tickets").update({"queue_status": "skipped", "action_at": now}).eq("id", row["id"]).execute()
-    _dec_service_waiting(clean_service_id)
     out = upd.data[0] if upd.data else {**row, "queue_status": "skipped", "action_at": now}
-    _notify_queue_updates(clean_service_id)
+    _sync_queue_and_notify(clean_service_id)
     return jsonify({"ticket": serialize_ticket(out)}), 200
 
 
@@ -1592,10 +1601,8 @@ def provider_skip_ticket(service_id, ticket_id):
     row = res.data[0]
     now = datetime.now(timezone.utc).isoformat()
     upd = supabase.table("tickets").update({"queue_status": "skipped", "action_at": now}).eq("id", row["id"]).execute()
-    if str(row.get("queue_status") or "").lower() in ("waiting", "active"):
-        _dec_service_waiting(clean_service_id)
     out = upd.data[0] if upd.data else {**row, "queue_status": "skipped", "action_at": now}
-    _notify_queue_updates(clean_service_id)
+    _sync_queue_and_notify(clean_service_id)
     return jsonify({"ticket": serialize_ticket(out)}), 200
 
 
@@ -1641,7 +1648,6 @@ def provider_scan_ticket_qr(service_id: str):
     )
 
     if status in ("waiting", "active"):
-        _dec_service_waiting(clean_service_id)
         try:
             current_serving = int(svc_row.get("now_serving") or 0)
             ticket_num = int(ticket.get("ticket_number") or 0)
@@ -1649,7 +1655,7 @@ def provider_scan_ticket_qr(service_id: str):
                 supabase.table("services").update({"now_serving": ticket_num}).eq("id", clean_service_id).execute()
         except Exception:
             pass
-        _notify_queue_updates(clean_service_id)
+        _sync_queue_and_notify(clean_service_id)
 
     out = upd.data[0] if upd.data else {**ticket, "queue_status": "served", "verified_at": now_iso}
     return jsonify({
