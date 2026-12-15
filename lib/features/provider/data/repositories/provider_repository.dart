@@ -396,9 +396,12 @@ class ProviderRepository {
         await _local.deletePendingOperation(op.id);
       } catch (e) {
         final msg = e.toString().toLowerCase();
-        // Drop permanent client/validation errors (400/404) so a single bad op doesn't block the queue forever
-        if (msg.contains('404') ||
-            msg.contains('400') ||
+        // Drop permanent client/validation errors so one rejected op cannot block the queue.
+        if (msg.contains('400') ||
+            msg.contains('404') ||
+            msg.contains('422') ||
+            msg.contains('invalid') ||
+            msg.contains('not found') ||
             msg.contains('no waiting')) {
           await _local.deletePendingOperation(op.id);
           continue;

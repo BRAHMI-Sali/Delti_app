@@ -1017,7 +1017,7 @@ def book_ticket():
         "ahead_of_you": ahead_of_you,
         "still_in_queue": active_before + 1,
         "est_wait_minutes": est_wait,
-        "expected_time": expected_dt.strftime("%H:%M"),
+        "expected_time": expected_dt.isoformat(),
         "closes_at": service.get("closes_at", "17:00"),
         "notify_me": bool(data.get("notifyMe", True)),
         "notify_before_minutes": int(data.get("notifyBeforeMinutes") or 15),
@@ -1360,14 +1360,20 @@ def provider_queue_settings(service_id):
     clean_service_id = str(row_svc["id"])
     data = request.get_json() or {}
     updates = {}
-    if "isOpen" in data:
-        updates["is_open"] = bool(data["isOpen"])
-    if "isQueueActive" in data:
-        updates["is_queue_active"] = bool(data["isQueueActive"])
-    if "openCounters" in data:
-        updates["open_counters"] = int(data["openCounters"])
-    if "closesAt" in data:
-        updates["closes_at"] = str(data["closesAt"])
+    settings_fields = (
+        ("is_open", ("isOpen", "is_open"), bool),
+        ("is_queue_active", ("isQueueActive", "is_queue_active"), bool),
+        ("open_counters", ("openCounters", "open_counters"), int),
+        ("allow_walk_ins", ("allowWalkIns", "allow_walk_ins"), bool),
+        ("opens_at", ("opensAt", "opens_at"), str),
+        ("closes_at", ("closesAt", "closes_at"), str),
+        ("avg_service_minutes", ("avgServiceMinutes", "avg_service_minutes"), int),
+    )
+    for column, aliases, convert in settings_fields:
+        for key in aliases:
+            if key in data:
+                updates[column] = convert(data[key])
+                break
     if not updates:
         return jsonify({"message": "No settings provided"}), 400
     res = supabase.table("services").update(updates).eq("id", clean_service_id).execute()
@@ -1417,7 +1423,7 @@ def provider_add_walk_in(service_id):
         "ahead_of_you": active_before,
         "still_in_queue": active_before + 1,
         "est_wait_minutes": est_wait,
-        "expected_time": expected_dt.strftime("%H:%M"),
+        "expected_time": expected_dt.isoformat(),
         "closes_at": svc_row.get("closes_at", "17:00"),
         "notify_me": False,
         "created_at": now.isoformat(),
@@ -1497,7 +1503,7 @@ def _sync_queue_and_notify(service_id: str, called_ticket: dict | None = None):
     for idx, t in enumerate(waiting_list):
         ahead = idx
         est_wait = _calc_est_wait_minutes(ahead, svc)
-        expected_str = (now + timedelta(minutes=est_wait)).strftime("%H:%M")
+        expected_str = (now + timedelta(minutes=est_wait)).isoformat()
         threshold = int(t.get("notify_before_minutes") or 15)
 
         try:

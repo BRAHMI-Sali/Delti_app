@@ -10,12 +10,9 @@ import '../models/ticket_model.dart';
 /// Stores tickets in the shared local SQLite store and syncs with backend when online.
 /// Uses the same LocalStore/DB as other features (shared local database per device).
 class TicketRepository {
-  TicketRepository({
-    this.apiGateway,
-    LocalStore? localStore,
-    this.databasePath,
-  }) : _localStore = localStore ?? SqliteLocalStore(databasePath: databasePath),
-       _ownsStore = localStore == null;
+  TicketRepository({this.apiGateway, LocalStore? localStore, this.databasePath})
+    : _localStore = localStore ?? SqliteLocalStore(databasePath: databasePath),
+      _ownsStore = localStore == null;
 
   final ApiGateway? apiGateway;
 
@@ -79,7 +76,8 @@ class TicketRepository {
         return remoteTicket;
       } catch (e) {
         final msg = e.toString().toLowerCase();
-        final isNetworkError = msg.contains('socketexception') ||
+        final isNetworkError =
+            msg.contains('socketexception') ||
             msg.contains('connection') ||
             msg.contains('timeout') ||
             msg.contains('failed host lookup');
@@ -170,8 +168,9 @@ class TicketRepository {
         final remoteTicket = TicketModel.fromMap({
           ...payload,
           if ((payload[SchemaKeys.serviceName] ?? '').toString().isEmpty)
-            SchemaKeys.serviceName:
-                serviceName.isEmpty ? 'Scanned Service' : serviceName,
+            SchemaKeys.serviceName: serviceName.isEmpty
+                ? 'Scanned Service'
+                : serviceName,
           if ((payload['category'] ?? '').toString().isEmpty)
             'category': category,
           if ((payload[SchemaKeys.closesAt] ?? '').toString().isEmpty)
@@ -248,6 +247,7 @@ class TicketRepository {
     await _localStore.upsertTicket(cancelled.toMap());
     return cancelled;
   }
+
   /// Recalculates position and wait from the counter's nowServing.
   /// Marks the ticket completed once its number is reached.
   Future<TicketModel?> updateQueuePosition(
@@ -271,7 +271,7 @@ class TicketRepository {
       aheadOfYou: ahead,
       stillInQueue: math.max(ahead, ticket.stillInQueue - progress),
       estWaitMinutes: wait,
-      expectedTime: _formatTime(ticket.createdAt.add(Duration(minutes: wait))),
+      expectedTime: _formatTime(DateTime.now().add(Duration(minutes: wait))),
       remainingPlaces: math.max(0, ticket.remainingPlaces - progress),
     );
 
@@ -374,26 +374,30 @@ class ScannedBranch {
       return null;
     }
 
-    final serviceId = (uri.queryParameters['serviceId'] ??
-            uri.queryParameters['service_id'] ??
-            uri.queryParameters['id'] ??
-            '')
-        .trim();
+    final serviceId =
+        (uri.queryParameters['serviceId'] ??
+                uri.queryParameters['service_id'] ??
+                uri.queryParameters['id'] ??
+                '')
+            .trim();
     if (serviceId.isEmpty) return null;
 
     return ScannedBranch(
       serviceId: serviceId,
-      name: (uri.queryParameters['name'] ??
-              uri.queryParameters['serviceName'] ??
-              '')
-          .trim(),
-      organization: (uri.queryParameters['org'] ??
-              uri.queryParameters['organization'] ??
-              '')
-          .trim(),
+      name:
+          (uri.queryParameters['name'] ??
+                  uri.queryParameters['serviceName'] ??
+                  '')
+              .trim(),
+      organization:
+          (uri.queryParameters['org'] ??
+                  uri.queryParameters['organization'] ??
+                  '')
+              .trim(),
     );
   }
 }
+
 /// A paper ticket decoded from a kiosk QR.
 /// Format: `serviceId|organization|serviceName|ticketNumber`
 class ScannedTicket {
