@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -10,7 +12,7 @@ import '../../logic/ticket_cubit.dart';
 import 'scan_ticket_screen.dart';
 import 'ticket_screen.dart';
 
-/// Tickets still in the queue today.
+/// Current tickets and ticket history.
 class MyTicketsScreen extends StatefulWidget {
   const MyTicketsScreen({super.key});
 
@@ -19,20 +21,34 @@ class MyTicketsScreen extends StatefulWidget {
 }
 
 class _MyTicketsScreenState extends State<MyTicketsScreen> {
-  int _selectedFilter = 0; // 0 = All, 1 = Active, 2 = Suspended
+  int _selectedFilter = 0; // 0 = All, 1 = Active, 2 = Suspended, 3 = History
 
-  List<TicketModel> _applyFilter(List<TicketModel> tickets) {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final initialFilter = ModalRoute.of(context)?.settings.arguments;
+      if (initialFilter == 3) {
+        setState(() => _selectedFilter = 3);
+      }
+      unawaited(context.read<TicketCubit>().loadTickets());
+    });
+  }
+
+  List<TicketModel> _applyFilter(TicketState state) {
     if (_selectedFilter == 1) {
-      return tickets
+      return state.tickets
           .where((t) => t.queueStatus == TicketStatus.active)
           .toList();
     }
     if (_selectedFilter == 2) {
-      return tickets
+      return state.tickets
           .where((t) => t.queueStatus == TicketStatus.suspended)
           .toList();
     }
-    return tickets;
+    if (_selectedFilter == 3) return state.history;
+    return state.tickets;
   }
 
   Future<void> _openScanner() async {
@@ -57,7 +73,7 @@ class _MyTicketsScreenState extends State<MyTicketsScreen> {
       body: BlocBuilder<TicketCubit, TicketState>(
         builder: (context, state) {
           final tickets = state.tickets;
-          final filtered = _applyFilter(tickets);
+          final filtered = _applyFilter(state);
           final activeCount = tickets
               .where((t) => t.queueStatus == TicketStatus.active)
               .length;
@@ -180,6 +196,11 @@ class _MyTicketsScreenState extends State<MyTicketsScreen> {
                       label: 'Suspended ($suspendedCount)',
                       index: 2,
                     ),
+                    const SizedBox(width: 8),
+                    _buildFilterChip(
+                      label: 'History (${state.history.length})',
+                      index: 3,
+                    ),
                   ],
                 ),
               ),
@@ -270,7 +291,9 @@ class _MyTicketsScreenState extends State<MyTicketsScreen> {
             Text('No tickets found', style: AppTextStyle.sectionTitle),
             const SizedBox(height: 4),
             Text(
-              'You have no tickets under this status today.',
+              _selectedFilter == 3
+                  ? 'You have no tickets in your history yet.'
+                  : 'You have no tickets under this status today.',
               textAlign: TextAlign.center,
               style: AppTextStyle.body,
             ),

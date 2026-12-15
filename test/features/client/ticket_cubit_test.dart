@@ -21,11 +21,11 @@ class FakeTicketRepository extends TicketRepository {
   }
 
   @override
- Future<TicketModel> bookTicket(
-  ServiceModel service, {
-  int remainingPlaces = 12,
-  String? guestName,
-})async {
+  Future<TicketModel> bookTicket(
+    ServiceModel service, {
+    int remainingPlaces = 12,
+    String? guestName,
+  }) async {
     _maybeFail();
     final highest = store.fold<int>(
       0,
@@ -169,6 +169,23 @@ void main() {
       verify: (cubit) {
         expect(cubit.state.tickets, isEmpty);
         expect(cubit.state.history.single.queueStatus, TicketStatus.cancelled);
+      },
+    );
+
+    blocTest<TicketCubit, TicketState>(
+      'served ticket moves from active list into history',
+      build: () => TicketCubit(repo),
+      act: (cubit) async {
+        await cubit.bookTicket(_service);
+        final ticket = cubit.state.lastBookedTicket!;
+        await cubit.refreshQueuePosition(
+          ticket.id,
+          nowServing: ticket.ticketNumber,
+        );
+      },
+      verify: (cubit) {
+        expect(cubit.state.tickets, isEmpty);
+        expect(cubit.state.history.single.queueStatus, TicketStatus.completed);
       },
     );
 

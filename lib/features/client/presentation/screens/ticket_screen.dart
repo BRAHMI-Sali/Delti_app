@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -25,32 +26,60 @@ class TicketScreen extends StatefulWidget {
 }
 
 class TicketScreenState extends State<TicketScreen> {
+  Timer? _pollTimer;
+  bool _isPolling = false;
+  TicketModel? _lastResolvedTicket;
+
+  @override
+  void initState() {
+    super.initState();
+    _pollTimer = Timer.periodic(const Duration(seconds: 8), (_) {
+      unawaited(_pollLiveState());
+    });
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _pollLiveState() async {
+    if (!mounted || _isPolling) return;
+    final ticket = _resolve(context.read<TicketCubit>().state);
+    if (ticket == null || ticket.queueStatus != TicketStatus.active) return;
+
+    _isPolling = true;
+    try {
+      await context.read<ServiceCubit>().loadServices();
+      if (!mounted) return;
+      await context.read<TicketCubit>().loadTickets();
+    } finally {
+      _isPolling = false;
+    }
+  }
+
   /// Latest stored version of the ticket.
   TicketModel? _resolve(TicketState state) {
-    final id = widget.ticket?.id;
+    final id = widget.ticket?.id ?? _lastResolvedTicket?.id;
     if (id != null) {
       for (final t in [...state.tickets, ...state.history]) {
         if (t.id == id) return t;
       }
-      return widget.ticket;
+      return widget.ticket ?? _lastResolvedTicket;
     }
     return state.activeTicket;
   }
 
   /// Recalculates position from the branch's now-serving number.
   Future<void> _refreshPosition(TicketModel ticket) async {
-    final services = context.read<ServiceCubit>().state.allServices;
-    ServiceModel? service;
-    for (final s in services) {
-      if (s.id == ticket.serviceId ||
-          (ticket.serviceId.isEmpty &&
-              s.name.toLowerCase() == ticket.serviceName.toLowerCase())) {
-        service = s;
-        break;
-      }
-    }
+    await context.read<ServiceCubit>().loadServices();
+    if (!mounted) return;
+    await context.read<TicketCubit>().loadTickets();
+    if (!mounted) return;
+
+    final service = _findService(ticket);
     if (service == null) {
-      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Branch information is not available offline yet.'),
@@ -58,6 +87,7 @@ class TicketScreenState extends State<TicketScreen> {
       );
       return;
     }
+
     await context.read<TicketCubit>().refreshQueuePosition(
       ticket.id,
       nowServing: service.nowServing,
@@ -82,6 +112,7 @@ class TicketScreenState extends State<TicketScreen> {
     if (ticket == null) {
       return const AppScaffold(body: Center(child: Text('No active ticket')));
     }
+    _lastResolvedTicket = ticket;
 
     final ServiceModel? service = _findService(ticket);
     final TicketStatus status = ticket.queueStatus;
@@ -143,9 +174,10 @@ class TicketScreenState extends State<TicketScreen> {
     }
 
     return AppScaffold(
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+      body: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
           Padding(
             padding: const EdgeInsets.only(left: 12, right: 12, top: 8),
             child: Row(
@@ -377,27 +409,64 @@ class TicketScreenState extends State<TicketScreen> {
           if (ticket.queueStatus == TicketStatus.completed)
             Container(
               margin: const EdgeInsets.only(left: 12, right: 12, top: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: Colors.green.withOpacity(0.10),
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: Colors.green, width: 1.2),
+                color: Colors.green.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: Colors.green, width: 1.5),
               ),
-              child: Row(
+              child: Column(
                 children: [
-                  const Icon(
-                    Icons.qr_code_rounded,
-                    color: Colors.green,
-                    size: 30,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Proceed to the counter now and show your QR code.',
-                      style: AppTextStyle.button.copyWith(
-                        color: Colors.green.shade800,
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.qr_code_rounded,
+                        color: Colors.green,
+                        size: 32,
                       ),
-                    ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          "It's Your Turn! Please proceed to the counter and "
+                          "show your QR code. This ticket has been moved to "
+                          "your History.",
+                          style: AppTextStyle.button.copyWith(
+                            color: Colors.green.shade800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () => Navigator.pushNamed(
+                            context,
+                            'MyTickets',
+                            arguments: 3,
+                          ),
+                          child: const Text('View History'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: () =>
+                              Navigator.pushNamedAndRemoveUntil(
+                                context,
+                                'ClientHome',
+                                (route) => false,
+                              ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.green,
+                            foregroundColor: Colors.white,
+                          ),
+                          child: const Text('Done'),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -546,29 +615,7 @@ class TicketScreenState extends State<TicketScreen> {
             ),
           ),
           const SizedBox(height: 8),
-          if (ticket.queueStatus == TicketStatus.completed)
-            Container(
-              padding: const EdgeInsets.only(left: 14, right: 14),
-              width: double.infinity,
-              height: 52,
-              child: ElevatedButton(
-                onPressed: () => Navigator.pushNamedAndRemoveUntil(
-                  context,
-                  'ClientHome',
-                  (route) => false,
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.green,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(26),
-                  ),
-                ),
-                child: Text('Done', style: AppTextStyle.sectionTitle),
-              ),
-            )
-          else if (ticket.queueStatus == TicketStatus.cancelled)
+          if (ticket.queueStatus == TicketStatus.cancelled)
             Container(
               padding: const EdgeInsets.only(left: 14, right: 14),
               width: double.infinity,
@@ -593,7 +640,7 @@ class TicketScreenState extends State<TicketScreen> {
                 ),
               ),
             )
-          else
+          else if (ticket.queueStatus == TicketStatus.active)
             Container(
               padding: const EdgeInsets.only(left: 14, right: 14),
               width: double.infinity,
@@ -677,8 +724,9 @@ class TicketScreenState extends State<TicketScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 4),
-        ],
+            const SizedBox(height: 4),
+          ],
+        ),
       ),
     );
   }
