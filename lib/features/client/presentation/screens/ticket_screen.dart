@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -62,6 +64,18 @@ class TicketScreenState extends State<TicketScreen> {
     );
   }
 
+  ServiceModel? _findService(TicketModel ticket) {
+    final services = context.read<ServiceCubit>().state.allServices;
+    for (final service in services) {
+      if (service.id == ticket.serviceId ||
+          (ticket.serviceId.isEmpty &&
+              service.name.toLowerCase() == ticket.serviceName.toLowerCase())) {
+        return service;
+      }
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final ticket = _resolve(context.watch<TicketCubit>().state);
@@ -69,15 +83,40 @@ class TicketScreenState extends State<TicketScreen> {
       return const AppScaffold(body: Center(child: Text('No active ticket')));
     }
 
-    final bool isActive = ticket.queueStatus == TicketStatus.active;
+    final ServiceModel? service = _findService(ticket);
+    final TicketStatus status = ticket.queueStatus;
+    final String statusTitle;
+    final Color statusColor;
+    switch (status) {
+      case TicketStatus.completed:
+        statusTitle = "It's Your Turn! • Now Serving";
+        statusColor = Colors.green;
+        break;
+      case TicketStatus.cancelled:
+        statusTitle = 'Ticket Cancelled / Skipped';
+        statusColor = Colors.red;
+        break;
+      case TicketStatus.suspended:
+        statusTitle = 'Queue Suspended';
+        statusColor = Colors.orange;
+        break;
+      case TicketStatus.active:
+        if (service != null && !service.isQueueActive) {
+          statusTitle = 'Queue Paused';
+          statusColor = Colors.orange;
+        } else {
+          statusTitle = 'Live Queue';
+          statusColor = Colors.green;
+        }
+        break;
+    }
     final int ticketNum = ticket.ticketNumber;
     final int timeToWait = ticket.estWaitMinutes;
     final int numAhead = ticket.aheadOfYou;
-    final int numAfterU = numAhead + 3;
-    final int rawStillInQueue = ticket.stillInQueue;
-    final int stillInQueue = rawStillInQueue < numAfterU
-        ? (numAfterU + 4)
-        : rawStillInQueue;
+    final int numBehind = math.max(
+      0,
+      ticket.stillInQueue - ticket.aheadOfYou - 1,
+    );
     final int remainingPlaces = ticket.remainingPlaces;
     final bool isOn = ticket.notifyMe;
     final String serviceName = ticket.serviceName.isEmpty
@@ -86,9 +125,22 @@ class TicketScreenState extends State<TicketScreen> {
     const IconData categoryIcon = Icons.account_balance_outlined;
     final String imageAsset = serviceImageAsset(ticket.toMap());
 
-    final DateTime estimatedTime = DateTime.now().add(
-      Duration(minutes: timeToWait),
-    );
+    DateTime estimatedTime = DateTime.now().add(Duration(minutes: timeToWait));
+    if (ticket.expectedTime.trim().isNotEmpty) {
+      final parsedTime = DateTime.tryParse(ticket.expectedTime);
+      if (parsedTime != null) {
+        estimatedTime = parsedTime;
+      } else {
+        final clockMatch = RegExp(r'^(\d{1,2}):(\d{2})$')
+            .firstMatch(ticket.expectedTime.trim());
+        if (clockMatch != null) {
+          final hour = int.parse(clockMatch.group(1)!);
+          final minute = int.parse(clockMatch.group(2)!);
+          final now = DateTime.now();
+          estimatedTime = DateTime(now.year, now.month, now.day, hour, minute);
+        }
+      }
+    }
 
     return AppScaffold(
       body: Column(
@@ -242,19 +294,15 @@ class TicketScreenState extends State<TicketScreen> {
                         Icon(
                           Icons.circle,
                           size: 11,
-                          color: isActive
-                              ? Colors.green
-                              : const Color.fromARGB(255, 245, 45, 0),
+                          color: statusColor,
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          isActive ? 'Live Queue' : 'Queue Suspended',
+                          statusTitle,
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 15,
-                            color: isActive
-                                ? Colors.green
-                                : const Color.fromARGB(255, 245, 33, 0),
+                            color: statusColor,
                           ),
                         ),
                       ],
@@ -326,6 +374,34 @@ class TicketScreenState extends State<TicketScreen> {
               ),
             ),
           ),
+          if (ticket.queueStatus == TicketStatus.completed)
+            Container(
+              margin: const EdgeInsets.only(left: 12, right: 12, top: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: Colors.green.withOpacity(0.10),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: Colors.green, width: 1.2),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.qr_code_rounded,
+                    color: Colors.green,
+                    size: 30,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Proceed to the counter now and show your QR code.',
+                      style: AppTextStyle.button.copyWith(
+                        color: Colors.green.shade800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           Container(
             margin: const EdgeInsets.only(left: 12, right: 12),
             height: 146,
@@ -443,12 +519,9 @@ class TicketScreenState extends State<TicketScreen> {
                         ),
                         Column(
                           children: [
+                            Text('$numBehind', style: AppTextStyle.button),
                             Text(
-                              '$numAfterU–$stillInQueue',
-                              style: AppTextStyle.button,
-                            ),
-                            Text(
-                              'Next',
+                              'Behind',
                               style: AppTextStyle.body.copyWith(fontSize: 11.5),
                             ),
                           ],
@@ -473,53 +546,100 @@ class TicketScreenState extends State<TicketScreen> {
             ),
           ),
           const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.only(left: 14, right: 14),
-            width: double.infinity,
-            height: 52,
-            child: ElevatedButton(
-              onPressed: () async {
-                // Confirm before cancelling.
-                final ticketCubit = context.read<TicketCubit>();
-                final confirmed = await AppConfirmDialog.show(
+          if (ticket.queueStatus == TicketStatus.completed)
+            Container(
+              padding: const EdgeInsets.only(left: 14, right: 14),
+              width: double.infinity,
+              height: 52,
+              child: ElevatedButton(
+                onPressed: () => Navigator.pushNamedAndRemoveUntil(
                   context,
-                  title: 'Cancel Ticket?',
-                  message:
-                      'Do you want to cancel your ticket '
-                      '#${ticket.ticketNumber} at $serviceName? '
-                      'You will lose your place in the queue.',
-                  confirmLabel: 'Yes, Cancel Ticket',
-                );
-                if (!confirmed || !context.mounted) return;
-                await ticketCubit.cancelTicket(ticket.id);
-                if (!context.mounted) return;
-                Navigator.pop(context);
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.white.withOpacity(0.3),
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(26),
+                  'ClientHome',
+                  (route) => false,
                 ),
-                side: BorderSide(
-                  color: AppColors.secondaryColor.withOpacity(0.6),
-                  width: 1.5,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.green,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(26),
+                  ),
+                ),
+                child: Text('Done', style: AppTextStyle.sectionTitle),
+              ),
+            )
+          else if (ticket.queueStatus == TicketStatus.cancelled)
+            Container(
+              padding: const EdgeInsets.only(left: 14, right: 14),
+              width: double.infinity,
+              height: 52,
+              child: ElevatedButton(
+                onPressed: () => Navigator.pushNamedAndRemoveUntil(
+                  context,
+                  'ClientHome',
+                  (route) => false,
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryColor,
+                  foregroundColor: AppColors.secondaryColor,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(26),
+                  ),
+                ),
+                child: Text(
+                  'Back to Services',
+                  style: AppTextStyle.sectionTitle,
                 ),
               ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(
-                    Icons.close_rounded,
-                    color: AppColors.secondaryColor,
-                    size: 20,
+            )
+          else
+            Container(
+              padding: const EdgeInsets.only(left: 14, right: 14),
+              width: double.infinity,
+              height: 52,
+              child: ElevatedButton(
+                onPressed: () async {
+                  final ticketCubit = context.read<TicketCubit>();
+                  final confirmed = await AppConfirmDialog.show(
+                    context,
+                    title: 'Cancel Ticket?',
+                    message:
+                        'Do you want to cancel your ticket '
+                        '#${ticket.ticketNumber} at $serviceName? '
+                        'You will lose your place in the queue.',
+                    confirmLabel: 'Yes, Cancel Ticket',
+                  );
+                  if (!confirmed || !context.mounted) return;
+                  await ticketCubit.cancelTicket(ticket.id);
+                  if (!context.mounted) return;
+                  Navigator.pop(context);
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.white.withOpacity(0.3),
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(26),
                   ),
-                  const SizedBox(width: 8),
-                  Text('Cancel Ticket', style: AppTextStyle.sectionTitle),
-                ],
+                  side: BorderSide(
+                    color: AppColors.secondaryColor.withOpacity(0.6),
+                    width: 1.5,
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(
+                      Icons.close_rounded,
+                      color: AppColors.secondaryColor,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    Text('Cancel Ticket', style: AppTextStyle.sectionTitle),
+                  ],
+                ),
               ),
             ),
-          ),
           const SizedBox(height: 8),
           Container(
             padding: const EdgeInsets.only(left: 14, right: 14),

@@ -93,11 +93,10 @@ class TicketRepository {
 
     final ticketNumber = math.max(service.nextTicketNumber, highestStored + 1);
     final aheadOfYou = math.max(0, ticketNumber - service.nowServing - 1);
-    final wait = _estimatedWait(
-      aheadOfYou: aheadOfYou,
-      waitingCount: service.waitingCount,
-      estWaitMinutes: service.estWaitMinutes,
-    );
+    final counters = service.openCounters < 1 ? 1 : service.openCounters;
+    final wait = aheadOfYou == 0
+        ? 0
+        : ((aheadOfYou * service.avgServiceMinutes) / counters).ceil();
     final localId = 'tkt_${now.millisecondsSinceEpoch}';
 
     final ticket = TicketModel(
@@ -263,7 +262,7 @@ class TicketRepository {
 
     final perPerson = ticket.aheadOfYou > 0
         ? math.max(1, (ticket.estWaitMinutes / ticket.aheadOfYou).round())
-        : 2;
+        : 5;
     final wait = reached ? 0 : ahead * perPerson;
 
     final progress = ticket.aheadOfYou - ahead;
@@ -345,7 +344,7 @@ class TicketRepository {
     if (aheadOfYou == 0) return 0;
     final perPerson = waitingCount > 0
         ? math.max(1, (estWaitMinutes / waitingCount).round())
-        : 2;
+        : 5;
     return aheadOfYou * perPerson;
   }
 

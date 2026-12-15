@@ -43,11 +43,11 @@ class ProviderAccount extends Equatable {
   int get skippedToday =>
       visitors.where((v) => v.isSkipped && v.wasHandledToday).length;
 
-  /// Existing project assumption: six minutes per visitor, divided by counters.
+  /// Uses the backend average service time, defaulting to 5 minutes.
   int get estimatedWaitMinutes {
     final counters = service.openCounters < 1 ? 1 : service.openCounters;
     if (waitingCount == 0) return 0;
-    return ((waitingCount * 6) / counters).ceil();
+    return ((waitingCount * service.avgServiceMinutes) / counters).ceil();
   }
 
   /// Existing screens expect map keys, so this keeps them working unchanged.

@@ -296,10 +296,35 @@ class TicketSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool isActive = ticket['queueStatus'] == 'Active';
+    final String queueStatus =
+        (ticket['queueStatus'] ?? 'Active').toString();
+    final bool isActive = queueStatus == 'Active';
+    final bool isCompleted =
+        queueStatus == 'Completed' || queueStatus.toLowerCase() == 'served';
+    final bool isCancelled =
+        queueStatus == 'Cancelled' || queueStatus.toLowerCase() == 'skipped';
+    final bool isSuspended = queueStatus == 'Suspended';
     final int ticketNum = ticket['ticketNumber'] ?? 0;
     final int waitMin = ticket['estWaitMinutes'] ?? 0;
     final String serviceName = ticket['serviceName']?.toString() ?? 'Service';
+    final String statusText;
+    final Color statusColor;
+    if (isCompleted) {
+      statusText = 'Now Serving / Completed';
+      statusColor = Colors.green;
+    } else if (isCancelled) {
+      statusText = 'Cancelled';
+      statusColor = Colors.red;
+    } else if (isSuspended) {
+      statusText = 'Suspended';
+      statusColor = Colors.orange;
+    } else if (isActive) {
+      statusText = 'Active • ~$waitMin min';
+      statusColor = Colors.green;
+    } else {
+      statusText = queueStatus;
+      statusColor = AppColors.secondaryColor;
+    }
 
     return GestureDetector(
       onTap: onTap,
@@ -349,13 +374,11 @@ class TicketSummaryCard extends StatelessWidget {
                       Icon(
                         Icons.circle,
                         size: 9,
-                        color: isActive
-                            ? Colors.green
-                            : AppColors.secondaryColor,
+                        color: statusColor,
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        isActive ? 'Active • ~$waitMin min' : 'Suspended',
+                        statusText,
                         style: AppTextStyle.body,
                       ),
                     ],

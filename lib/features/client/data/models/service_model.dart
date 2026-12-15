@@ -51,6 +51,7 @@ class ServiceModel extends Equatable {
     this.completedToday = 0,
     this.waitingCount = 0,
     this.estWaitMinutes = 10,
+    this.avgServiceMinutes = 5,
     this.imageUrl = '',
     this.phone = '',
     this.isOpen = true,
@@ -77,6 +78,7 @@ class ServiceModel extends Equatable {
   final int completedToday;
   final int waitingCount;
   final int estWaitMinutes;
+  final int avgServiceMinutes;
   final String imageUrl;
   final String phone;
   final bool isOpen;
@@ -124,21 +126,29 @@ class ServiceModel extends Equatable {
       address: (map[SchemaKeys.address] ?? '').toString(),
       wilaya: (map['wilaya'] ?? '').toString(),
       opensAt: (map['opensAt'] ?? map['opens_at'] ?? '08:00').toString(),
-      closesAt:
-          (map[SchemaKeys.closesAt] ?? map['closes_at'] ?? '17:00').toString(),
-      nowServing:
-          asInt(map[SchemaKeys.nowServing] ?? map['now_serving'], 0),
-      completedToday:
-          asInt(map['completedToday'] ?? map['completed_today'], 0),
-      waitingCount:
-          asInt(map[SchemaKeys.waitingCount] ?? map['waiting_count'], 0),
-      estWaitMinutes:
-          asInt(map[SchemaKeys.estWaitMinutes] ?? map['est_wait_minutes'], 10),
+      closesAt: (map[SchemaKeys.closesAt] ?? map['closes_at'] ?? '17:00')
+          .toString(),
+      nowServing: asInt(map[SchemaKeys.nowServing] ?? map['now_serving'], 0),
+      completedToday: asInt(map['completedToday'] ?? map['completed_today'], 0),
+      waitingCount: asInt(
+        map[SchemaKeys.waitingCount] ?? map['waiting_count'],
+        0,
+      ),
+      estWaitMinutes: asInt(
+        map[SchemaKeys.estWaitMinutes] ?? map['est_wait_minutes'],
+        10,
+      ),
+      avgServiceMinutes: asInt(
+        map['avgServiceMinutes'] ?? map['avg_service_minutes'],
+        5,
+      ),
       imageUrl: (map[SchemaKeys.imageUrl] ?? '').toString(),
       phone: (map[SchemaKeys.phone] ?? '').toString(),
       isOpen: asBool(map['isOpen'] ?? map['is_open'], true),
-      isQueueActive:
-          asBool(map[SchemaKeys.isQueueActive] ?? map['is_queue_active'], true),
+      isQueueActive: asBool(
+        map[SchemaKeys.isQueueActive] ?? map['is_queue_active'],
+        true,
+      ),
       openCounters: asInt(map['openCounters'] ?? map['open_counters'], 1),
       allowWalkIns: asBool(map['allowWalkIns'] ?? map['allow_walk_ins'], true),
       hourlyTraffic: _asDoubleList(map['hourlyTraffic']),
@@ -148,30 +158,31 @@ class ServiceModel extends Equatable {
 
   /// Keys used by the screens, backend onboarding, and navigation args.
   Map<String, dynamic> toMap() => {
-        SchemaKeys.id: id,
-        'providerId': providerId,
-        SchemaKeys.name: name,
-        SchemaKeys.organization: organization,
-        // 'category' is the label; 'categoryId' is the stable id.
-        SchemaKeys.category: category.label,
-        'categoryId': category.id,
-        SchemaKeys.address: address,
-        'wilaya': wilaya,
-        'opensAt': opensAt,
-        SchemaKeys.closesAt: closesAt,
-        SchemaKeys.nowServing: nowServing,
-        'completedToday': completedToday,
-        SchemaKeys.waitingCount: waitingCount,
-        SchemaKeys.estWaitMinutes: estWaitMinutes,
-        SchemaKeys.imageUrl: imageUrl,
-        SchemaKeys.phone: phone,
-        SchemaKeys.isQueueActive: isQueueActive,
-        'isOpen': isOpen,
-        'openCounters': openCounters,
-        'allowWalkIns': allowWalkIns,
-        'hourlyTraffic': hourlyTraffic,
-        'quietestHour': quietestHour,
-      };
+    SchemaKeys.id: id,
+    'providerId': providerId,
+    SchemaKeys.name: name,
+    SchemaKeys.organization: organization,
+    // 'category' is the label; 'categoryId' is the stable id.
+    SchemaKeys.category: category.label,
+    'categoryId': category.id,
+    SchemaKeys.address: address,
+    'wilaya': wilaya,
+    'opensAt': opensAt,
+    SchemaKeys.closesAt: closesAt,
+    SchemaKeys.nowServing: nowServing,
+    'completedToday': completedToday,
+    SchemaKeys.waitingCount: waitingCount,
+    SchemaKeys.estWaitMinutes: estWaitMinutes,
+    'avgServiceMinutes': avgServiceMinutes,
+    SchemaKeys.imageUrl: imageUrl,
+    SchemaKeys.phone: phone,
+    SchemaKeys.isQueueActive: isQueueActive,
+    'isOpen': isOpen,
+    'openCounters': openCounters,
+    'allowWalkIns': allowWalkIns,
+    'hourlyTraffic': hourlyTraffic,
+    'quietestHour': quietestHour,
+  };
 
   static List<double> _asDoubleList(Object? value) {
     if (value is! List) return const [];
@@ -191,6 +202,7 @@ class ServiceModel extends Equatable {
     int? completedToday,
     int? waitingCount,
     int? estWaitMinutes,
+    int? avgServiceMinutes,
     bool? isOpen,
     bool? isQueueActive,
     int? openCounters,
@@ -210,6 +222,7 @@ class ServiceModel extends Equatable {
       completedToday: completedToday ?? this.completedToday,
       waitingCount: waitingCount ?? this.waitingCount,
       estWaitMinutes: estWaitMinutes ?? this.estWaitMinutes,
+      avgServiceMinutes: avgServiceMinutes ?? this.avgServiceMinutes,
       imageUrl: imageUrl,
       phone: phone,
       isOpen: isOpen ?? this.isOpen,
@@ -223,26 +236,27 @@ class ServiceModel extends Equatable {
 
   @override
   List<Object?> get props => [
-        id,
-        providerId,
-        name,
-        organization,
-        category,
-        address,
-        wilaya,
-        opensAt,
-        closesAt,
-        nowServing,
-        completedToday,
-        waitingCount,
-        estWaitMinutes,
-        imageUrl,
-        phone,
-        isOpen,
-        isQueueActive,
-        openCounters,
-        allowWalkIns,
-        hourlyTraffic,
-        quietestHour,
-      ];
+    id,
+    providerId,
+    name,
+    organization,
+    category,
+    address,
+    wilaya,
+    opensAt,
+    closesAt,
+    nowServing,
+    completedToday,
+    waitingCount,
+    estWaitMinutes,
+    avgServiceMinutes,
+    imageUrl,
+    phone,
+    isOpen,
+    isQueueActive,
+    openCounters,
+    allowWalkIns,
+    hourlyTraffic,
+    quietestHour,
+  ];
 }
