@@ -1406,6 +1406,7 @@ def provider_add_walk_in(service_id):
         "queue_status": "waiting",
         "source_type": source_type,
         "visitor_name": name,
+        "guest_device_id": f"walkin_{uuid.uuid4()}",
         "qr_token": str(uuid.uuid4()),
         "created_at": now.isoformat(),
     }
@@ -1416,6 +1417,7 @@ def provider_add_walk_in(service_id):
         supabase.table("services").update({"waiting_count": waiting, "est_wait_minutes": waiting * 2}).eq("id", clean_service_id).execute()
     except Exception:
         pass
+    _notify_queue_updates(clean_service_id)
     return jsonify({
         "ticket": serialize_ticket(ticket_row),
         "visitor": {
@@ -1464,7 +1466,7 @@ def _notify_queue_updates(service_id: str, called_ticket: dict | None = None):
     svc_res = supabase.table("services").select("name, avg_service_minutes").eq("id", str(service_id)).limit(1).execute()
     svc = svc_res.data[0] if svc_res.data else {}
     service_name = svc.get("name") or "Delti"
-    avg_mins = max(1, int(svc.get("avg_service_minutes") or 5))
+    avg_mins = max(1, int(svc.get("avg_service_minutes") or 2))
 
     if called_ticket and called_ticket.get("notify_me", True):
         token = _resolve_ticket_fcm_token(called_ticket)
@@ -1483,21 +1485,41 @@ def _notify_queue_updates(service_id: str, called_ticket: dict | None = None):
         .order("ticket_number", desc=False)
         .execute()
     )
-    for idx, t in enumerate(waiting_res.data or []):
+    waiting_list = waiting_res.data or []
+    total_waiting = len(waiting_list)
+
+    for idx, t in enumerate(waiting_list):
         ahead = idx
         est_wait = ahead * avg_mins
         threshold = int(t.get("notify_before_minutes") or 15)
 
         supabase.table("tickets").update({
             "ahead_of_you": ahead,
+            "still_in_queue": total_waiting,
             "est_wait_minutes": est_wait,
         }).eq("id", t["id"]).execute()
 
-        if not t.get("notify_me", True) or t.get("notified_near_turn", False):
+        if not t.get("notify_me", True):
             continue
 
-        if est_wait <= threshold:
-            token = _resolve_ticket_fcm_token(t)
+        token = _resolve_ticket_fcm_token(t)
+        if not token:
+            continue
+
+        # 1. Direct alert when you become the very next person in line (ahead == 0)
+        if ahead == 0 and called_ticket is not None:
+            sent = send_fcm_push(
+                token,
+                title=f"You're Next! • Ticket #{t.get('ticket_number')}",
+                body=f"{service_name}: You are next in line. Please get ready.",
+                data={"ticketId": t.get("id"), "type": "NEXT_IN_LINE"},
+            )
+            if sent and not t.get("notified_near_turn", False):
+                supabase.table("tickets").update({"notified_near_turn": True}).eq("id", t["id"]).execute()
+            continue
+
+        # 2. Time-based reminder when estimated wait drops within user's threshold
+        if not t.get("notified_near_turn", False) and est_wait <= threshold:
             sent = send_fcm_push(
                 token,
                 title=f"Queue Reminder • Ticket #{t.get('ticket_number')}",
@@ -1523,11 +1545,15 @@ def provider_call_next(service_id):
     now = datetime.now(timezone.utc).isoformat()
     upd = supabase.table("tickets").update({"queue_status": "served", "action_at": now}).eq("id", row["id"]).execute()
     _dec_service_waiting(clean_service_id)
+    try:
+        ticket_num = int(row.get("ticket_number") or 0)
+        if ticket_num > int(row_svc.get("now_serving") or 0):
+            supabase.table("services").update({"now_serving": ticket_num}).eq("id", clean_service_id).execute()
+    except Exception:
+        pass
     out = upd.data[0] if upd.data else {**row, "queue_status": "served", "action_at": now}
     _notify_queue_updates(clean_service_id, called_ticket=out)
     return jsonify({"ticket": serialize_ticket(out)}), 200
-
-
 @app.route("/services/<service_id>/queue/skip-next", methods=["POST"])
 def provider_skip_next(service_id):
     current, err = get_auth_user(required=True)
