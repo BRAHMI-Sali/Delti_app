@@ -38,8 +38,6 @@ if not firebase_admin._apps:
     if _sa_raw:
         firebase_admin.initialize_app(credentials.Certificate(json.loads(_sa_raw)))
 
-# Persistent pending verification store (Supabase table: pending_verifications).
-# Fallback is used only when the table is unavailable (local/dev safety).
 PENDING_OTPS_FALLBACK: dict[str, dict] = {}
 OTP_EXPIRES_MINUTES = 5
 OTP_RESEND_COOLDOWN_SECONDS = 60
@@ -233,6 +231,52 @@ def _fetch_service_by_id(service_id: str | None) -> dict | None:
     except Exception:
         return None
     return None
+
+
+def _ensure_provider_service(user_row: dict) -> tuple[dict, dict | None]:
+    if (user_row.get("role") or "").lower() != "provider":
+        return user_row, None
+
+    user_id = str(user_row.get("id") or "")
+    service_row = _fetch_service_by_id(user_row.get("service_id"))
+
+    if not service_row and user_id:
+        for col in ("provider_id", "user_id"):
+            try:
+                res = supabase.table("services").select("*").eq(col, user_id).limit(1).execute()
+                if res.data:
+                    service_row = res.data[0]
+                    break
+            except Exception:
+                continue
+
+    if not service_row and user_id:
+        default_name = f"{user_row.get('full_name') or 'Delti'} Branch".strip()
+        service_row = _create_service_for_provider(user_id, {
+            "name": default_name,
+            "organization": "Other",
+            "category": "other",
+            "wilaya": "",
+            "address": "",
+            "opens_at": "08:00",
+            "closes_at": "17:00",
+            "is_open": True,
+            "is_queue_active": True,
+            "now_serving": 0,
+            "waiting_count": 0,
+            "est_wait_minutes": 0,
+            "open_counters": 1,
+            "allow_walk_ins": True,
+        })
+
+    if service_row and service_row.get("id") and str(user_row.get("service_id") or "") != str(service_row["id"]):
+        linked = _link_provider_to_service(user_id, str(service_row["id"]))
+        if linked:
+            user_row = linked
+        else:
+            user_row = {**user_row, "service_id": str(service_row["id"])}
+
+    return user_row, service_row
 
 
 def send_fcm_push(fcm_token: str | None, title: str, body: str, data: dict | None = None) -> bool:
@@ -785,10 +829,16 @@ def login():
     if not check_password_hash(stored_hash, password):
         return jsonify({"message": "Invalid email or password"}), 401
 
+    user_row, service_row = _ensure_provider_service(user_row)
     token = create_jwt_token(user_row["id"], user_row.get("role", "client"))
+    user_payload = serialize_user(user_row)
+    if service_row:
+        user_payload["serviceId"] = str(service_row.get("id"))
+        user_payload["service"] = serialize_service(service_row)
+
     return jsonify({
         "token": token,
-        "user": serialize_user(user_row),
+        "user": user_payload,
     }), 200
 
 
@@ -1129,18 +1179,7 @@ def provider_me_get():
     if (current.get("role") or "").lower() != "provider":
         return jsonify({"message": "Provider account required"}), 403
 
-    service_row = None
-    service_id = current.get("service_id")
-    if service_id:
-        svc = supabase.table("services").select("*").eq("id", str(service_id)).limit(1).execute()
-        service_row = svc.data[0] if svc.data else None
-    if not service_row:
-        try:
-            svc = supabase.table("services").select("*").eq("provider_id", str(current.get("id"))).limit(1).execute()
-            service_row = svc.data[0] if svc.data else None
-        except Exception:
-            service_row = None
-
+    current, service_row = _ensure_provider_service(current)
     return jsonify(_serialize_provider_account(current, service_row)), 200
 
 
@@ -1391,7 +1430,6 @@ def _notify_queue_updates(service_id: str, called_ticket: dict | None = None):
     service_name = svc.get("name") or "Delti"
     avg_mins = max(1, int(svc.get("avg_service_minutes") or 5))
 
-    # 1. Notify the client whose turn just arrived
     if called_ticket and called_ticket.get("notify_me", True):
         token = _resolve_ticket_fcm_token(called_ticket)
         send_fcm_push(
@@ -1401,7 +1439,6 @@ def _notify_queue_updates(service_id: str, called_ticket: dict | None = None):
             data={"ticketId": called_ticket.get("id"), "type": "TURN_CALLED"},
         )
 
-    # 2. Check remaining waiting tickets for their "X minutes before" reminder
     waiting_res = (
         supabase.table("tickets")
         .select("*")

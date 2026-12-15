@@ -61,10 +61,9 @@ class AuthRepository {
         email: email.trim(),
         password: password,
       );
-      final user = UserModel.fromMap(
-        Map<String, dynamic>.from(response as Map),
-      );
+     var user = UserModel.fromMap(Map<String, dynamic>.from(response as Map));
       await _sessionStorage.saveSession(user.toMap());
+      user = await _hydrateProviderIfNeeded(user);
       return user;
     } on DioException catch (e) {
       throw Exception(_extractErrorMessage(e, 'Login failed'));
@@ -110,16 +109,34 @@ class AuthRepository {
         email: email.trim(),
         code: code.trim(),
       );
-      final user = UserModel.fromMap(
-        Map<String, dynamic>.from(response as Map),
-      );
+     var user = UserModel.fromMap(Map<String, dynamic>.from(response as Map));
       await _sessionStorage.saveSession(user.toMap());
+      user = await _hydrateProviderIfNeeded(user);
       return user;
     } on DioException catch (e) {
       throw Exception(_extractErrorMessage(e, 'OTP verification failed'));
     }
   }
-
+Future<UserModel> _hydrateProviderIfNeeded(UserModel user) async {
+    if (!user.isProvider) return user;
+    if (user.service != null &&
+        user.service!.id.isNotEmpty &&
+        !user.service!.id.startsWith('local_service_')) {
+      return user;
+    }
+    try {
+      final response = await _apiGateway.fetchProviderAccount();
+      final merged = UserModel.fromMap({
+        ...response,
+        'token': user.token,
+        'role': 'provider',
+      });
+      await _sessionStorage.saveSession(merged.toMap());
+      return merged;
+    } catch (_) {
+      return user;
+    }
+  }
   /// Requests a new OTP email for [email].
   Future<Map<String, dynamic>> resendOtp({required String email}) async {
     try {

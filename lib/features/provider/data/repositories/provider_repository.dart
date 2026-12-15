@@ -25,10 +25,10 @@ class ProviderRepository {
     required SessionStorage sessionStorage,
     LocalStore? localStore,
     bool? enableRemoteSync,
-  })  : _apiGateway = apiGateway,
-        _localStore = localStore ?? InMemoryLocalStore(),
-        _sessionStorage = sessionStorage,
-        enableRemoteSync = enableRemoteSync ?? ApiConfig.hasHostedApi {
+  }) : _apiGateway = apiGateway,
+       _localStore = localStore ?? InMemoryLocalStore(),
+       _sessionStorage = sessionStorage,
+       enableRemoteSync = enableRemoteSync ?? ApiConfig.hasHostedApi {
     _local = ProviderLocalDataSource(
       localStore: _localStore,
       sessionStorage: _sessionStorage,
@@ -214,11 +214,14 @@ class ProviderRepository {
       0,
       (max, v) => math.max(max, v.ticketNumber),
     );
-    final providerHighest =
-        await _local.highestStoredTicketNumber(account.service.id);
-    final clientHighest =
-        await _local.highestClientTicketNumber(account.service.id);
-    final ticketNumber = math.max(
+    final providerHighest = await _local.highestStoredTicketNumber(
+      account.service.id,
+    );
+    final clientHighest = await _local.highestClientTicketNumber(
+      account.service.id,
+    );
+    final ticketNumber =
+        math.max(
           math.max(visitorHighest, providerHighest),
           math.max(clientHighest, account.service.nowServing),
         ) +
@@ -257,8 +260,9 @@ class ProviderRepository {
     final visitor = account.nextWaiting;
     if (visitor == null) return _report(account);
 
-    final counters =
-        account.service.openCounters < 1 ? 1 : account.service.openCounters;
+    final counters = account.service.openCounters < 1
+        ? 1
+        : account.service.openCounters;
     final served = visitor.copyWith(
       status: ProviderVisitorStatus.served,
       actionAt: DateTime.now(),
@@ -303,7 +307,7 @@ class ProviderRepository {
     return _syncAfterLocalChange(updated);
   }
 
- Future<ProviderSyncReport> skipVisitor(
+  Future<ProviderSyncReport> skipVisitor(
     ProviderAccount account,
     String visitorId,
   ) async {
@@ -363,14 +367,21 @@ class ProviderRepository {
     }
   }
 
-  Future<ProviderAccount> _flushPending(ProviderAccount account) async {
+ Future<ProviderAccount> _flushPending(ProviderAccount account) async {
+    // Discard any dead operations that were queued under an offline local_service_ ID
+    if (account.service.id.startsWith('local_service_')) {
+      return account;
+    }
+
     final pending = await _local.loadPendingOperations(account.service.id);
     if (pending.isEmpty) return account;
 
     var current = account;
     for (final op in pending) {
-      // Retry stale failed operations as pending, rather than trapping the
-      // provider screen in a permanent "Sync failed" state.
+      if (op.serviceId.startsWith('local_service_')) {
+        await _local.deletePendingOperation(op.id);
+        continue;
+      }
       if (op.status == PendingOperationStatus.failed) {
         await _local.savePendingOperation(
           op.copyWith(
@@ -383,7 +394,15 @@ class ProviderRepository {
       try {
         current = await _applyRemoteOperation(current, op);
         await _local.deletePendingOperation(op.id);
-      } catch (_) {
+      } catch (e) {
+        final msg = e.toString().toLowerCase();
+        // Drop permanent client/validation errors (400/404) so a single bad op doesn't block the queue forever
+        if (msg.contains('404') ||
+            msg.contains('400') ||
+            msg.contains('no waiting')) {
+          await _local.deletePendingOperation(op.id);
+          continue;
+        }
         await _local.savePendingOperation(
           op.copyWith(
             status: PendingOperationStatus.pending,
@@ -402,7 +421,7 @@ class ProviderRepository {
     PendingOperation op,
   ) async {
     switch (op.type) {
-    case PendingOperationType.addWalkIn:
+      case PendingOperationType.addWalkIn:
         final resp = await _apiGateway.addProviderVisitor(
           serviceId: account.service.id,
           name: (op.payload['name'] ?? '').toString(),
@@ -412,8 +431,8 @@ class ProviderRepository {
         final remoteVisitor = resp['visitor'] is Map
             ? Map<String, dynamic>.from(resp['visitor'] as Map)
             : (resp['ticket'] is Map
-                ? Map<String, dynamic>.from(resp['ticket'] as Map)
-                : const <String, dynamic>{});
+                  ? Map<String, dynamic>.from(resp['ticket'] as Map)
+                  : const <String, dynamic>{});
         final remoteId = (remoteVisitor['id'] ?? '').toString();
         final localId = (op.payload['localId'] ?? '').toString();
         if (remoteId.isNotEmpty && localId.isNotEmpty) {
@@ -498,7 +517,8 @@ class ProviderRepository {
           );
           mergedService = _withIdentity(freshService, mergedUser);
         }
-        final rawVisitors = queueResp['visitors'] ??
+        final rawVisitors =
+            queueResp['visitors'] ??
             (queueResp['service'] is Map
                 ? (queueResp['service'] as Map)['visitors']
                 : null);
@@ -549,15 +569,16 @@ class ProviderRepository {
     DateTime? lastSyncedAt,
   }) async {
     final pending = await _local.loadPendingOperations(account.service.id);
-    final hasFailed =
-        pending.any((op) => op.status == PendingOperationStatus.failed);
+    final hasFailed = pending.any(
+      (op) => op.status == PendingOperationStatus.failed,
+    );
     final status = !enableRemoteSync
         ? ProviderSyncStatusValue.offlineCached
         : hasFailed
-            ? ProviderSyncStatusValue.syncFailed
-            : pending.isNotEmpty
-                ? ProviderSyncStatusValue.pendingSync
-                : ProviderSyncStatusValue.onlineSynced;
+        ? ProviderSyncStatusValue.syncFailed
+        : pending.isNotEmpty
+        ? ProviderSyncStatusValue.pendingSync
+        : ProviderSyncStatusValue.onlineSynced;
     return ProviderSyncReport(
       account: account,
       status: status,
@@ -603,8 +624,9 @@ class ProviderRepository {
   UserModel _mergeUsers(UserModel primary, UserModel fallback) {
     return UserModel(
       id: primary.id.isNotEmpty ? primary.id : fallback.id,
-      fullName:
-          primary.fullName.isNotEmpty ? primary.fullName : fallback.fullName,
+      fullName: primary.fullName.isNotEmpty
+          ? primary.fullName
+          : fallback.fullName,
       email: primary.email.isNotEmpty ? primary.email : fallback.email,
       phone: primary.phone.isNotEmpty ? primary.phone : fallback.phone,
       role: UserRole.provider,
@@ -650,4 +672,3 @@ class ProviderRepository {
         .toList();
   }
 }
-
